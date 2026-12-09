@@ -1,0 +1,57 @@
+import { readFile } from 'node:fs/promises';
+
+const own = new URL('./web/', import.meta.url);
+const shared = new URL('../app/src/main/assets/', import.meta.url);
+const assets = new Map([
+  ['/play', [own, 'index.html', 'text/html; charset=utf-8']],
+  ['/play/', [own, 'index.html', 'text/html; charset=utf-8']],
+  ['/play/browser.css', [own, 'browser.css', 'text/css; charset=utf-8']],
+  ['/play/browser.js', [own, 'browser.js', 'text/javascript; charset=utf-8']],
+  ['/play/online-client.js', [shared, 'online-client.js', 'text/javascript; charset=utf-8']],
+  ['/play/online-game.js', [shared, 'online-game.js', 'text/javascript; charset=utf-8']],
+  ['/play/online-game.css', [shared, 'online-game.css', 'text/css; charset=utf-8']],
+]);
+for (const color of ['w', 'b']) for (const piece of 'PNBRQK') {
+  const file = 'pieces/' + color + piece + '.svg';
+  assets.set('/play/' + file, [shared, file, 'image/svg+xml']);
+}
+const policy = [
+  "default-src 'none'", "script-src 'self'", "style-src 'self'", "img-src 'self'",
+  "connect-src 'self' wss://schachnova-play-wien.onrender.com",
+  "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'",
+].join('; ');
+const cache = new Map();
+
+/** Serve only known public files, independent of the working directory. */
+export function serveBrowserAsset(req, res) {
+  const key = req.url?.split('?', 1)[0];
+  const entry = assets.get(key);
+  if (!entry || !['GET', 'HEAD'].includes(req.method)) return false;
+  const [base, file, type] = entry;
+  const url = new URL(file, base).href;
+  if (!cache.has(url)) {
+    cache.set(url, readFile(new URL(url)).catch(error => {
+      cache.delete(url);
+      throw error;
+    }));
+  }
+  cache.get(url).then(data => {
+    res.writeHead(200, {
+      'Content-Type': type,
+      'Content-Length': data.length,
+      'Cache-Control': 'no-cache',
+      'Content-Security-Policy': policy,
+      'Referrer-Policy': 'no-referrer',
+      'X-Content-Type-Options': 'nosniff',
+      'Cross-Origin-Resource-Policy': 'same-origin',
+    }).end(req.method === 'HEAD' ? undefined : data);
+  }, () => {
+    res.writeHead(503, {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      'Retry-After': '10',
+    }).end(req.method === 'HEAD' ? undefined : 'SchachNova wird gerade aktualisiert.');
+  });
+  return true;
+}

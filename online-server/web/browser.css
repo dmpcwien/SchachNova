@@ -1,0 +1,154 @@
+:root {
+  color-scheme: dark;
+  --bg: #091522;
+  --panel: #132635;
+  --border: #355163;
+  --fg: #f0f7fa;
+  --soft: #abc0cf;
+  --accent: #90e7d4;
+  --focus: #ffe192;
+  --board-light: #d3dfe1;
+  --board-dark: #647f8d;
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: var(--bg);
+  color: var(--fg);
+}
+*, *::before, *::after { box-sizing: border-box }
+body { margin: 0; min-height: 100dvh; padding: 0 max(16px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(16px, env(safe-area-inset-left)); background: linear-gradient(155deg,#102439 0%,var(--bg) 60%) }
+[hidden] { display: none!important }
+button, input, select { font: inherit }
+button, input, select {
+  border-radius: 9px;
+  padding: .5em .8em;
+  color: var(--fg);
+  border: 1px solid var(--border);
+  background: #182d3e;
+}
+button { min-height: 44px; cursor: pointer; touch-action: manipulation; font-weight: 650 }
+button:hover:not(:disabled) { background: #25465b }
+button:disabled { opacity: .58; cursor: default }
+button.primary { color: #09241f; background: var(--accent); border-color: var(--accent) }
+button.primary:hover:not(:disabled) { background: #b6f3e7 }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px }
+.brand { display: flex; align-items: center; gap: .75rem; padding: 1.2rem 0; border-bottom: 1px solid var(--border) }
+.brand, main, .browser-footer { width: min(100%, 1120px); margin-inline: auto }
+.brand-mark { display: grid; place-items: center; font-size: 1.7rem; width: 44px; height: 44px; background: #194945; color: var(--accent); border: 1px solid #34786c; border-radius: 12px }
+.brand-name, .brand-sub { margin: 0; line-height: 1.2 }
+.brand-name { font-size: 1.24rem; font-weight: 780; letter-spacing: -.025em }
+.brand-name span { color: var(--accent) }
+.brand-sub, .browser-footer { color: var(--soft); font-size: .87rem }
+.browser-footer { border-top: 1px solid var(--border); padding-block: 1rem; margin-block-start: 2rem }
+.browser-home { padding-block-start: 1.5rem }
+.sr-only, .skip:not(:focus) {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap; border: 0;
+}
+.skip:focus { position: absolute; z-index: 20; top: .5rem; left: .5rem; background: var(--bg); color: var(--fg); padding: .75rem }
+#novaOnlineScreen {
+  width: 100%; max-width: none; padding: clamp(14px, 4vw, 32px) 0 0;
+}
+#novaOnlineScreen h1 { margin: 0; font-size: clamp(1.7rem, 3.75vw, 2.45rem); letter-spacing: -.035em; line-height: 1.16 }
+#novaOnlineScreen h2 { font-size: 1.2rem }
+#novaOnlineScreen p { color: var(--soft) }
+#novaOnlineScreen #novaOnlineStatus {
+  padding: .6rem .8rem; margin: .85rem 0 1rem; color: #d8f8ef; font-weight: 640;
+  border: 1px solid #346963; border-radius: 9px; background: #153635;
+}
+#novaOnlineStatus:empty { display: none }
+#novaOnlineScreen .nova-online-panel { margin: 0; padding: clamp(12px, 3vw, 20px); border: 1px solid var(--border); background: var(--panel); border-radius: 13px }
+#novaOnlineLobby { display: grid; gap: 12px; align-items: start; max-width: 860px }
+#novaOnlineLobby .nova-online-panel { display: flex; flex-direction: column; min-width: 0 }
+#novaOnlineScreen form { grid-template-columns: minmax(0,1fr) }
+#novaOnlineScreen :is(form,.browser-settings) { margin-top: .5rem }
+#novaOnlineScreen label { display: grid; gap: .3rem; font-size: .92rem; color: #ddeaf1; font-weight: 630 }
+#novaOnlineScreen :is(select,input) { width: 100%; max-width: none }
+#novaOnlineScreen #novaOnlineCode { margin: .3rem 0 .45rem; color: #fff; font-variant-numeric: tabular-nums }
+.browser-settings { display: flex; flex-wrap: wrap; gap: 8px; margin-block-end: 8px }
+.browser-settings label { flex: 1 1 120px }
+#novaOnlineScreen .invite-buttons { justify-content: flex-start }
+#onlineLink { margin-bottom: .45rem }
+#novaOnlineResume { justify-self: start }
+#novaOnlineRoom { display: grid; gap: 12px; justify-items: stretch }
+#novaOnlineBoardTools { margin: 0 }
+#novaOnlineSide { font-weight: 700 }
+#novaOnlineBoardWrap {
+  --browser-board-size: min(100%, 66dvh, 580px);
+  display: flex; flex-direction: column; gap: 3px; align-items: center; justify-self: center;
+  width: 100%; max-width: 720px; margin-inline: 0;
+}
+#novaOnlineBoard {
+  display: grid; grid-template-columns: repeat(var(--board-cols, 8), minmax(0,1fr));
+  grid-template-rows: repeat(var(--board-rows, 8), minmax(0,1fr));
+  width: var(--browser-board-size); max-width: 100%; aspect-ratio: var(--board-cols,8) / var(--board-rows,8);
+  border-radius: 8px; overflow: hidden; box-shadow: 0 0 0 1px #b4c8cb80, 0 10px 24px #0207118c;
+}
+#novaOnlineBoard .sq {
+  position: relative; display: grid; place-items: center; aspect-ratio: 1;
+  width: 100%; height: auto; min-width: 0; min-height: 0; margin: 0; padding: 0;
+  border: 0; border-radius: 0; touch-action: none;
+}
+#novaOnlineBoard .sq:focus-visible { outline: 3px solid #ffe192; outline-offset: -3px; z-index: 1 }
+#novaOnlineBoard .sq.light { background: var(--board-light) }
+#novaOnlineBoard .sq.dark { background: var(--board-dark) }
+#novaOnlineBoard .sq.lastmove { background: #adbf82 }
+#novaOnlineBoard .sq.selected { box-shadow: inset 0 0 0 3px #ffd97d }
+#novaOnlineBoard .sq.target::after {
+  content: ""; pointer-events: none; position: absolute; background: #12314388;
+  width: 27%; aspect-ratio: 1; border-radius: 50%;
+}
+#novaOnlineBoard .sq.target:has(img)::after { width: 89%; border: 3px solid #153848; background: transparent }
+#novaOnlineBoard .piece-img {
+  max-width: 88%; max-height: 88%; width: 88%; height: 88%; object-fit: contain; pointer-events: none;
+  filter: drop-shadow(0 1px 1px #1119);
+}
+#novaOnlineBoard .sq[data-piece] { color: #141d24 }
+.online-pocket { width: var(--browser-board-size); max-width: 100% }
+.key-tip { margin: 6px 0 0!important; font-size: .83rem }
+.browser-room-actions { justify-content: flex-start!important; align-self: start }
+#novaOnlinePromotion { max-width: min(420px, 92vw); margin: auto }
+#novaOnlinePromotion .nova-online-row { justify-content: flex-start; margin-top: 10px }
+@media (min-width: 700px) {
+  #novaOnlineLobby { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch }
+}
+@media (min-width: 860px) {
+  #novaOnlineRoom {
+    grid-template-columns: minmax(0, 1fr) clamp(240px, 28vw, 330px);
+    grid-template-rows: auto auto auto 1fr;
+    grid-template-areas: "tools invite" "board invite" "board actions" "board confirm";
+    align-items: start;
+  }
+  #novaOnlineBoardTools { grid-area: tools }
+  #novaOnlineBoardWrap { grid-area: board; align-items: center }
+  #novaOnlineInvite { grid-area: invite }
+  .browser-room-actions { grid-area: actions }
+  #novaOnlineResignConfirm { grid-area: confirm }
+  #novaOnlineRoom:has(#novaOnlineInvite[hidden]) { grid-template-areas: "tools actions" "board confirm" "board ." "board ." }
+}
+@media (pointer: coarse) { .key-tip { display: none } }
+@media (max-width: 699px) and (orientation: portrait) { #novaOnlineBoardWrap { --browser-board-size: min(100%, 500px) } }
+body.browser-board-expanded { overflow: hidden }
+#novaOnlineBoardWrap:fullscreen,
+#novaOnlineBoardWrap.browser-board-expanded {
+  --fullscreen-gutter-y: 60px;
+  --fullscreen-white-pocket: 0px;
+  --fullscreen-black-pocket: 0px;
+  --browser-board-size: min(100%, calc((100dvh - var(--fullscreen-gutter-y) - var(--fullscreen-white-pocket) - var(--fullscreen-black-pocket)) * var(--board-cols,8) / var(--board-rows,8)));
+  position: fixed; inset: 0; z-index: 50; margin: 0; width: 100%; max-width: none;
+  height: 100%; max-height: none; padding: 48px max(5px, env(safe-area-inset-right)) 5px max(5px, env(safe-area-inset-left));
+  justify-content: center; background: var(--bg); overflow: auto;
+}
+#novaOnlineBoardWrap:fullscreen .key-tip,
+#novaOnlineBoardWrap.browser-board-expanded .key-tip { display: none }
+#novaOnlineBoardWrap .fullscreen-exit {
+  position: absolute; right: max(8px, env(safe-area-inset-right)); top: max(7px, env(safe-area-inset-top));
+  z-index: 2; width: 44px; font-size: 1.5rem; padding: .05em;
+}
+
+:is(#novaOnlineBoardWrap:fullscreen,#novaOnlineBoardWrap.browser-board-expanded):has(#onlinePocketsWhite:not([hidden])) { --fullscreen-white-pocket: 58px }
+:is(#novaOnlineBoardWrap:fullscreen,#novaOnlineBoardWrap.browser-board-expanded):has(#onlinePocketsBlack:not([hidden])) { --fullscreen-black-pocket: 58px }
+@media (min-aspect-ratio: 4/3) {
+  #novaOnlineBoardWrap:fullscreen, #novaOnlineBoardWrap.browser-board-expanded {
+    --fullscreen-gutter-y: 16px;
+    padding: 8px max(52px, env(safe-area-inset-right)) 8px max(52px, env(safe-area-inset-left));
+  }
+}

@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="de" data-schachnova-browser="true">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#091522">
+  <meta name="description" content="SchachNova am Computer und Smartphone spielen. Ohne Konto mit Einladungscode oder Einladungslink.">
+  <base href="/play/">
+  <title>SchachNova | Online mit Freunden</title>
+  <link rel="stylesheet" href="online-game.css">
+  <link rel="stylesheet" href="browser.css">
+  <script defer src="online-client.js"></script>
+  <script defer src="online-game.js"></script>
+  <script defer src="browser.js"></script>
+</head>
+<body>
+  <a class="skip" href="/play#spiel">Zum Spiel</a>
+  <header class="brand">
+    <span class="brand-mark" aria-hidden="true">♞</span>
+    <div><p class="brand-name">Schach<span>Nova</span></p><p class="brand-sub">Online mit Freunden</p></div>
+  </header>
+  <main id="spiel" tabindex="-1">
+    <section id="homeScreen" class="browser-home">
+      <h1>Schach im Browser</h1>
+      <p>Spiele mit jemandem am PC, auf dem Handy oder in der SchachNova-App. Du brauchst kein Konto.</p>
+      <button type="button" class="primary" data-nova-jump="online">Zum Online-Spiel</button>
+    </section>
+    <!-- Control IDs are shared with the Android view. Game rules and transport are not duplicated here. -->
+    <section id="novaOnlineScreen" aria-label="Online-Schach" hidden>
+      <header id="novaOnlineHeader">
+        <h1>Schach im Browser</h1>
+        <button type="button" id="novaOnlineBack" aria-label="Online-Spielansicht verlassen" hidden>← Übersicht</button>
+      </header>
+      <p id="novaOnlineStatus" role="status" aria-live="polite"></p>
+      <div id="novaOnlineLobby">
+        <section class="nova-online-panel" aria-labelledby="createTitle">
+          <h2 id="createTitle">Partie erstellen</h2>
+          <p>Wähle die Variante und teile den Einladungslink.</p>
+          <div class="browser-settings">
+            <label for="onlineVariant">Variante<select id="onlineVariant"><option value="standard">Klassisch</option></select></label>
+            <label for="novaOnlineColor">Meine Farbe<select id="novaOnlineColor"><option value="random">Zufall</option><option value="white">Weiß</option><option value="black">Schwarz</option></select></label>
+          </div>
+          <button type="button" class="primary" id="novaOnlineCreate">Einladung erstellen</button>
+        </section>
+        <section class="nova-online-panel" aria-labelledby="joinTitle">
+          <h2 id="joinTitle">Partie beitreten</h2>
+          <p>Öffne den Einladungslink oder gib den Code ein.</p>
+          <form id="novaOnlineJoinForm">
+            <label for="novaOnlineJoinCode">Einladungscode oder Browser-Link<input id="novaOnlineJoinCode" maxlength="180" autocapitalize="characters" autocomplete="off" spellcheck="false" required></label>
+            <button type="submit" class="primary" id="novaOnlineJoin">Beitreten</button>
+          </form>
+        </section>
+        <button type="button" id="novaOnlineResume" hidden>Letzte Online-Partie fortsetzen</button>
+      </div>
+      <div id="novaOnlineRoom" hidden>
+        <section class="nova-online-panel" id="novaOnlineInvite" aria-labelledby="inviteTitle">
+          <h2 id="inviteTitle">Einladung teilen</h2>
+          <p>Dein Mitspieler kann am PC oder in der App beitreten.</p>
+          <label for="novaOnlineCode">Einladungscode</label>
+          <input id="novaOnlineCode" readonly>
+          <label for="onlineLink" class="sr-only">Einladungslink</label>
+          <input id="onlineLink" readonly hidden>
+          <div class="nova-online-row invite-buttons">
+            <button type="button" class="primary" id="onlineShare">Link teilen</button>
+            <button type="button" id="novaOnlineCopy">Code kopieren</button>
+          </div>
+        </section>
+        <div id="novaOnlineBoardTools">
+          <span id="novaOnlineSide"></span>
+          <button type="button" id="novaOnlineFullscreen" aria-pressed="false">⛶ Vollbild</button>
+        </div>
+        <div id="novaOnlineBoardWrap">
+          <div id="onlinePocketsBlack" class="online-pocket" aria-label="Schwarze Reserve" hidden></div>
+          <div id="novaOnlineBoard" class="board" role="group" aria-label="Online-Schachbrett" aria-describedby="browserKeys"></div>
+          <div id="onlinePocketsWhite" class="online-pocket" aria-label="Weiße Reserve" hidden></div>
+          <p id="browserKeys" class="key-tip">Mit den Pfeiltasten ein Feld wählen, mit Enter bestätigen.</p>
+          <button type="button" id="browserFullscreenExit" class="fullscreen-exit" hidden aria-label="Vollbild verlassen">×</button>
+        </div>
+        <div class="nova-online-row browser-room-actions">
+          <button type="button" id="novaOnlineReconnect" hidden>Neu verbinden</button>
+          <button type="button" id="novaOnlineResign" hidden>Aufgeben</button>
+          <button type="button" id="novaOnlineCancelInvite" hidden>Einladung verwerfen</button>
+          <button type="button" id="novaOnlineNew" hidden>Neue Partie</button>
+        </div>
+        <div id="novaOnlineResignConfirm" class="nova-online-panel" hidden>
+          <p>Diese Online-Partie wirklich aufgeben?</p>
+          <div class="nova-online-row"><button type="button" id="novaOnlineCancelResign">Weiter spielen</button>
+          <button type="button" id="novaOnlineConfirmResign">Ja, aufgeben</button></div>
+        </div>
+      </div>
+      <dialog id="novaOnlinePromotion" aria-label="Bauernumwandlung">
+        <h2>Bauernumwandlung</h2><p>Wähle die neue Figur.</p>
+        <div class="nova-online-row">
+          <button type="button" data-online-piece="q">Dame</button><button type="button" data-online-piece="r">Turm</button>
+          <button type="button" data-online-piece="b">Läufer</button><button type="button" data-online-piece="n">Springer</button>
+          <button type="button" id="novaOnlineCancelPromotion">Abbrechen</button>
+        </div>
+      </dialog>
+    </section>
+    <noscript><p>Bitte aktiviere JavaScript in deinem Browser, um SchachNova zu spielen.</p></noscript>
+  </main>
+  <footer class="browser-footer">SchachNova · Keine Installation nötig</footer>
+</body>
+</html>

@@ -1,28 +1,95 @@
 "use strict";
 /* Transport is deliberately independent of the offline engine and its journal. */
 (function(){
- const ENDPOINT="wss://schachnova-play-wien.onrender.com/game";
- const names=new Set(["waiting","playing","checkmate","draw","resigned","cancelled"]);
- const colors=new Set(["white","black"]);
+ const SITE="https://schachnova-play-wien.onrender.com",ENDPOINT="wss://schachnova-play-wien.onrender.com/game";
+ function socketEndpoint(){
+  const browser=window.document?.documentElement?.dataset.schachnovaBrowser==="true";
+  const location=window.location;
+  if(browser&&location&&["https:","http:"].includes(location.protocol))
+   return (location.protocol==="https:"?"wss://":"ws://")+location.host+"/game";
+  return ENDPOINT;
+ }
+ const variants=Object.freeze({
+  standard:"Klassisch",chess960:"Schach960",threecheck:"Drei-Schach",kingofthehill:"King of the Hill",
+  atomic:"Atomschach",crazyhouse:"Crazyhouse",horde:"Horde",racingkings:"Racing Kings"
+ });
+ const names=new Set(["waiting","playing","checkmate","variant_win","draw","resigned","cancelled"]);
+ const colors=new Set(["white","black"]),pocketPieces="PNBRQ";
  const validRoom=s=>typeof s==="string"&&/^[A-Z0-9_-]{6,40}$/.test(s);
  const validToken=s=>typeof s==="string"&&/^[a-zA-Z0-9_-]{24,128}$/.test(s);
- const validMove=s=>typeof s==="string"&&/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(s);
+ const validVariant=s=>typeof s==="string"&&Object.hasOwn(variants,s);
+ const validMove=(s,variant)=>typeof s==="string"&&(/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(s)||
+  (variant==="crazyhouse"&&/^[PNBRQ]@[a-h][1-8]$/.test(s)));
+ function moveSquares(move){
+  return move?.[1]==="@"?[move.slice(0,2),move.slice(2,4)]:[move?.slice(0,2),move?.slice(2,4)];
+ }
+ function inviteUrl(room){return validRoom(room)?SITE+"/play#"+room:null;}
+ function inviteRoom(input){
+  if(typeof input!=="string")return null;
+  const text=input.trim();
+  if(text.length>180)return null;
+  if(validRoom(text.toUpperCase()))return text.toUpperCase();
+  if(text[0]==="#"&&validRoom(text.slice(1).toUpperCase()))return text.slice(1).toUpperCase();
+  try{
+   const url=new URL(text);
+   return url.origin===SITE&&url.pathname==="/play"&&!url.search&&
+    !url.username&&!url.password?inviteRoom(url.hash):null;
+  }catch{return null;}
+ }
  const rev=x=>Number.isSafeInteger(x)&&x>=0;
- function decodeFen(fen){
-  if(typeof fen!=="string"||fen.length>140)return null;
-  const [board,turn,_,ep,half,full,...extra]=fen.split(" ");
-  if(!/^[wb]$/.test(turn)||!/^(?:-|K?Q?k?q?)$/.test(_)||!/^(-|[a-h][36])$/.test(ep)||!/^\d+$/.test(half)||!/^\d+$/.test(full)||extra.length)return null;
-  const ranks=board.split("/");if(ranks.length!==8)return null;
+ function decodePosition(fen,variant,status){
+  if(typeof fen!=="string"||fen.length>240)return null;
+  const [board,turn,castle,ep,...tail]=fen.split(" ");
+  if(!/^[wb]$/.test(turn)||!(variant==="chess960"?/^(?:-|[A-Ha-hKQkq]{1,4})$/:/^(?:-|K?Q?k?q?)$/).test(castle)||!/^(-|[a-h][36])$/.test(ep))return null;
+  const counters=variant==="threecheck"&&tail.length===3&&
+   (/^[0-3]\+[0-3]$/.test(tail[0])?tail.shift():/^\+[0-3]\+[0-3]$/.test(tail.at(-1))?tail.pop():null);
+  if(tail.length!==2||!tail.every(x=>/^\d+$/.test(x)))return null;
+  const fields=/^([A-Za-z0-9/~]+)(?:\[([PNBRQpnbrq]{0,64})\])?$/.exec(board);
+  if(!fields||(variant!=="crazyhouse"&&(fields[2]!==undefined||fields[1].includes("~"))))return null;
+  const ranks=fields[1].split("/");if(ranks.length!==8)return null;
   const out=[];
   for(const rank of ranks){
-   if(!/^[1-8pnbrqkPNBRQK]+$/.test(rank))return null;
-   const expanded=rank.replace(/[1-8]/g,x=>".".repeat(Number(x)));
+   if(!/^(?:[1-8pnbrqkPNBRQK]|[nbrqNBRQ]~)+$/.test(rank))return null;
+   // A tilde marks a promoted piece, not an additional square.
+   const expanded=rank.replace(/~/g,"").replace(/[1-8]/g,x=>".".repeat(Number(x)));
    if(expanded.length!==8)return null;
    out.push(...expanded);
   }
-  return out.filter(x=>x==="K").length===1&&out.filter(x=>x==="k").length===1?out:null;
+  const whiteKings=out.filter(x=>x==="K").length,blackKings=out.filter(x=>x==="k").length;
+  const kingsValid=variant==="horde"?whiteKings===0&&blackKings===1:
+   variant==="atomic"&&!["waiting","playing"].includes(status)?
+    whiteKings<=1&&blackKings<=1&&whiteKings+blackKings>=1:whiteKings===1&&blackKings===1;
+  if(!kingsValid)return null;
+  const pockets={white:{},black:{}};
+  for(const letter of fields[2]||""){
+   const side=letter===letter.toUpperCase()?"white":"black",piece=letter.toUpperCase();
+   pockets[side][piece]=(pockets[side][piece]||0)+1;
+  }
+  return {board:out,pockets,turn:turn==="w"?"white":"black",counters:counters||null};
  }
- let connection=null,room=null,role=null,revision=0,connected=false;
+ function decodeFen(fen,variant="standard",status="playing"){return decodePosition(fen,variant,status)?.board||null;}
+ function readPockets(raw,fallback){
+  if(raw===undefined)return fallback;
+  if(!raw||typeof raw!=="object")return null;
+  const pockets={white:{},black:{}};
+  for(const side of colors){
+   if(!raw[side]||typeof raw[side]!=="object"||Array.isArray(raw[side]))return null;
+   for(const [piece,count] of Object.entries(raw[side])){
+    if(piece.length!==1||!pocketPieces.includes(piece)||!Number.isInteger(count)||count<0||count>32)return null;
+    if(count)pockets[side][piece]=count;
+   }
+  }
+  return pockets;
+ }
+ function readChecks(m,counters){
+  const n=counters?.match(/\d/g)?.map(Number);
+  const fallback=n?{white:counters[0]==="+"?3-n[0]:n[0],black:counters[0]==="+"?3-n[1]:n[1]}:null;
+  if(m===undefined)return fallback;
+  if(!m||typeof m!=="object")return null;
+  const {white,black}=m,valid=x=>Number.isInteger(x)&&x>=0&&x<=3;
+  return valid(white)&&valid(black)?{white,black}:null;
+ }
+ let connection=null,room=null,role=null,variant=null,revision=0,connected=false;
  const listeners=new Set();
  const emit=(type,data={})=>{for(const fn of listeners)fn({type,...data});};
  function send(data){
@@ -31,38 +98,51 @@
  }
  function connect(){
   disconnect();
-  const ws=new WebSocket(ENDPOINT);connection=ws;
+  const ws=new WebSocket(socketEndpoint());connection=ws;
   ws.onopen=()=>{if(connection===ws){connected=true;emit("connected");}};
   ws.onclose=()=>{if(connection===ws){connected=false;emit("disconnected");}};
   ws.onerror=()=>{if(connection===ws)emit("error",{message:"Spielserver momentan nicht erreichbar."});};
   ws.onmessage=e=>{
    if(connection!==ws||typeof e.data!=="string"||e.data.length>32768)return;
    let m;try{m=JSON.parse(e.data);}catch{return;}
-   if(m?.type==="joined"&&validRoom(m.room)&&colors.has(m.role)&&m.variant==="standard"&&rev(m.revision)&&validToken(m.token)){
-    room=m.room;role=m.role;revision=m.revision;emit("joined",{room,role,revision,token:m.token});
-   }else if(m?.type==="state"&&room&&m.room===room&&m.variant==="standard"&&rev(m.revision)&&m.revision>=revision&&
+   if(m?.type==="joined"&&validRoom(m.room)&&colors.has(m.role)&&validVariant(m.variant)&&rev(m.revision)&&validToken(m.token)){
+    room=m.room;role=m.role;variant=m.variant;revision=m.revision;emit("joined",{room,role,variant,revision,token:m.token});
+   }else if(m?.type==="state"&&room&&m.room===room&&m.variant===variant&&rev(m.revision)&&m.revision>=revision&&
      names.has(m.status)&&colors.has(m.turn)&&(m.winner===null||colors.has(m.winner))&&
-     Array.isArray(m.moves)&&m.moves.length<=2000&&m.moves.every(validMove)&&Array.isArray(m.legalMoves)&&
-     m.legalMoves.length<=256&&m.legalMoves.every(validMove)&&typeof m.online?.white==="boolean"&&typeof m.online?.black==="boolean"){
-    const board=decodeFen(m.fen);if(!board)return;
+     Array.isArray(m.moves)&&m.moves.length<=2000&&m.moves.every(s=>validMove(s,variant))&&Array.isArray(m.legalMoves)&&
+     m.legalMoves.length<=512&&m.legalMoves.every(s=>validMove(s,variant))&&typeof m.online?.white==="boolean"&&typeof m.online?.black==="boolean"){
+    const state=decodePosition(m.fen,variant,m.status);if(!state||state.turn!==m.turn)return;
+    const pockets=variant==="crazyhouse"?readPockets(m.pockets,state.pockets):null;
+    if(variant==="crazyhouse"&&!pockets)return;
+    const checksRemaining=variant==="threecheck"?readChecks(m.checksRemaining,state.counters):null;
+    if(variant==="threecheck"&&!checksRemaining)return;
     revision=m.revision;
-    emit("state",{room,role,revision,board,moves:m.moves,status:m.status,turn:m.turn,winner:m.winner,reason:m.reason,online:m.online,
+    emit("state",{room,role,variant,revision,board:state.board,moves:m.moves,status:m.status,turn:m.turn,winner:m.winner,
+      reason:String(m.reason||"").slice(0,100),online:m.online,checksRemaining,pockets,
       legalMoves:m.status==="playing"&&m.turn===role?m.legalMoves:[]});
    }else if(m?.type==="rejected")emit("rejected",{reason:String(m.reason||"Anfrage abgelehnt.").slice(0,160),code:String(m.code||"").slice(0,48)});
   };
  }
  function disconnect(){
-  const old=connection;connection=null;connected=false;room=null;role=null;revision=0;
+  const old=connection;connection=null;connected=false;room=null;role=null;variant=null;revision=0;
   if(old){old.onopen=old.onclose=old.onmessage=old.onerror=null;try{old.close();}catch{}}
  }
  const api={
-  connect,disconnect,decodeFen,validRoom,validToken,
-  get state(){return {room,role,revision,connected};},
+  connect,disconnect,decodeFen,validRoom,validToken,validMove,validVariant,variants,moveSquares,inviteUrl,inviteRoom,
+  get state(){return {room,role,variant,revision,connected};},
   subscribe(fn){listeners.add(fn);return ()=>listeners.delete(fn);},
-  create(color){if(!["white","black","random"].includes(color))throw Error("Ungültige Farbe.");send({type:"create",variant:"standard",color});},
-  join(code){if(!validRoom(code))throw Error("Ungültiger Raumcode.");send({type:"join",room:code,variant:"standard"});},
+  create(color,variant="standard"){
+   if(!["white","black","random"].includes(color))throw Error("Ungültige Farbe.");
+   if(!validVariant(variant))throw Error("Unbekannte Schachvariante.");
+   send({type:"create",variant,color});
+  },
+  join(code,variant){
+   if(!validRoom(code))throw Error("Ungültiger Raumcode.");
+   if(variant!==undefined&&!validVariant(variant))throw Error("Unbekannte Schachvariante.");
+   send(variant===undefined?{type:"join",room:code}:{type:"join",room:code,variant});
+  },
   resume(code,token){if(!validRoom(code)||!validToken(token))throw Error("Kein gültiger Wiedereinstieg.");send({type:"resume",room:code,token});},
-  move(uci){if(!room||!validMove(uci))throw Error("Ungültiger Zug.");send({type:"move",room,revision,uci});},
+  move(uci){if(!room||!validMove(uci,variant))throw Error("Ungültiger Zug.");send({type:"move",room,revision,uci});},
   cancel(){if(room)send({type:"cancel",room,revision});},
   resign(){if(room)send({type:"resign",room,revision});}
  };

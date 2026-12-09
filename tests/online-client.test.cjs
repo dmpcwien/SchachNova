@@ -6,20 +6,83 @@ class Socket {
  close(){}
  emit(m){this.onmessage({data:JSON.stringify(m)})}
 }
-const global={window:{},WebSocket:Socket};
+const global={window:{},WebSocket:Socket,URL};
 vm.runInNewContext(fs.readFileSync("app/src/main/assets/online-client.js","utf8"),global);
 const api=global.window.SchachNovaOnline,events=[];
 api.subscribe(e=>events.push(e));
-api.connect();const ws=Socket.last;assert.match(ws.url,/^wss:\/\//);ws.onopen();
-api.create("white");assert.deepEqual(ws.sent.at(-1),{type:"create",variant:"standard",color:"white"});
 const room="1A2B3C4D5E",token="a".repeat(64),fen="rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-ws.emit({type:"joined",room,variant:"standard",role:"white",token,revision:0});
 const state={type:"state",room,variant:"standard",revision:0,moves:[],status:"playing",turn:"white",winner:null,online:{white:true,black:true},fen,legalMoves:["e2e4"]};
+function connect(){
+ api.connect();const ws=Socket.last;assert.match(ws.url,/^wss:\/\//);ws.onopen();return ws;
+}
+function joined(ws,variant,role="white"){ws.emit({type:"joined",room,variant,role,token,revision:0});}
+let ws=connect();
+api.create("white");assert.deepEqual(ws.sent.at(-1),{type:"create",variant:"standard",color:"white"});
+joined(ws,"standard");
 ws.emit(state);assert.equal(events.at(-1).type,"state");assert.equal(events.at(-1).board[52],"P");
 api.move("e2e4");assert.deepEqual(ws.sent.at(-1),{type:"move",room,revision:0,uci:"e2e4"});
-ws.emit({...state,turn:"black",revision:1,moves:["e2e4"]});
+ws.emit({...state,turn:"black",fen:fen.replace(" w "," b "),revision:1,moves:["e2e4"]});
 assert.equal(events.at(-1).legalMoves.length,0);
 const before=events.length;ws.emit(state);ws.emit({...state,revision:3,fen:"garbage"});assert.equal(events.length,before);
 assert.throws(()=>api.move("a1z9"),/Ungültiger Zug/);
+assert.throws(()=>api.move("P@e4"),/Ungültiger Zug/);
 api.disconnect();assert.throws(()=>api.move("e2e4"),/Ungültiger Zug/);
-console.log("PASS: online protocol, server-authoritative game state, move guards, FEN and stale update validation");
+
+ws=connect();
+api.join(room);assert.deepEqual(ws.sent.at(-1),{type:"join",room},"The invite, not an unrelated selector, identifies its variant");
+api.join(room,"chess960");assert.deepEqual(ws.sent.at(-1),{type:"join",room,variant:"chess960"});
+api.create("black","chess960");assert.deepEqual(ws.sent.at(-1),{type:"create",variant:"chess960",color:"black"});
+assert.throws(()=>api.create("white","__proto__"),/Unbekannte Schachvariante/);
+joined(ws,"chess960");
+const chess960={...state,variant:"chess960",fen:"4k3/8/8/8/8/8/8/4K2R w H - 0 1",legalMoves:["e1h1"]};
+ws.emit(chess960);assert.equal(events.at(-1).variant,"chess960");assert.deepEqual(Array.from(events.at(-1).legalMoves),["e1h1"]);
+api.move("e1h1");assert.equal(ws.sent.at(-1).uci,"e1h1");
+const verified=events.length;
+ws.emit({...chess960,variant:"standard",revision:1});ws.emit({...chess960,room:"ABCDEF",revision:1});
+assert.equal(events.length,verified,"Reject another room or a changed variant");
+assert.equal(api.decodeFen(chess960.fen),null,"Don't accept Chess960-format rights in standard mode");
+
+ws=connect();joined(ws,"crazyhouse");
+const crazyhouse={...state,variant:"crazyhouse",fen:"4k3/8/8/8/4Q~3/8/8/4K3[Pn] w - - 0 1",pockets:{white:{P:1},black:{N:1}},legalMoves:["P@d4","e4e6"]};
+ws.emit(crazyhouse);assert.equal(events.at(-1).pockets.white.P,1);assert.equal(events.at(-1).pockets.black.N,1);
+assert.equal(events.at(-1).board[36],"Q");assert.equal(events.at(-1).board.length,64);
+api.move("P@d4");assert.equal(ws.sent.at(-1).uci,"P@d4");
+assert.throws(()=>api.move("p@d4"),/Ungültiger Zug/);
+assert.deepEqual(Array.from(api.moveSquares("P@d4")),["P@","d4"]);
+ws.emit({...crazyhouse,revision:1,pockets:undefined});
+assert.equal(events.at(-1).pockets.black.N,1,"FEN can supply pockets when omitted");
+const seen=events.length;ws.emit({...crazyhouse,revision:2,pockets:{white:{K:1},black:{}}});assert.equal(events.length,seen);
+
+ws=connect();joined(ws,"threecheck");
+const three={...state,variant:"threecheck",fen:fen.replace(" - 0 1"," - 2+3 0 1"),legalMoves:[]};
+ws.emit({...three,checksRemaining:{white:2,black:3}});
+assert.equal(events.at(-1).checksRemaining.white,2);
+ws.emit({...three,revision:1});
+assert.equal(events.at(-1).checksRemaining.black,3);
+ws.emit({...three,revision:2,checksRemaining:{white:8,black:3}});
+assert.equal(events.at(-1).revision,1);
+
+ws=connect();joined(ws,"horde");
+ws.emit({...state,variant:"horde",fen:"4k3/8/8/8/8/8/PPP5/8 w - - 0 1",legalMoves:["a2a3"]});assert.equal(events.at(-1).variant,"horde");
+assert(!events.at(-1).board.includes("K"));
+ws=connect();joined(ws,"atomic");
+ws.emit({...state,variant:"atomic",fen:"8/8/8/8/8/8/8/4K3 b - - 0 1",turn:"black",status:"variant_win",reason:"king_exploded",winner:"white",legalMoves:[]});
+assert.equal(events.at(-1).status,"variant_win");assert.equal(events.at(-1).reason,"king_exploded");
+assert.equal(api.decodeFen("8/8/8/8/8/8/8/4K3 b - - 0 1","atomic"),null,"Active Atomic game needs both kings");
+const url=api.inviteUrl(room);
+assert.equal(url,"https://schachnova-play-wien.onrender.com/play#1A2B3C4D5E");
+assert.equal(api.inviteRoom(url),room);
+assert.equal(api.inviteRoom("#1a2b3c4d5e"),room);
+assert.equal(api.inviteRoom(" 1a2b3c4d5e "),room);
+for(const forbidden of [url.replace("/play","/other"),url.replace("/play","/play?token="+token),url.replace("onrender.com","onrender.com.evil.example"),url+"."+token]){
+ assert.equal(api.inviteRoom(forbidden),null);
+}
+assert.equal(api.inviteUrl(token),null);
+console.log("PASS: online protocol, server authority, variant FEN and moves, pockets/checks, stale rejection and room-only links");
+global.window.document={documentElement:{dataset:{schachnovaBrowser:"true"}}};
+global.window.location={protocol:"http:",host:"127.0.0.1:9321"};
+api.connect();assert.equal(Socket.last.url,"ws://127.0.0.1:9321/game");
+global.window.location={protocol:"https:",host:"chess.example:443"};
+api.connect();assert.equal(Socket.last.url,"wss://chess.example:443/game");
+global.window.document.documentElement.dataset.schachnovaBrowser="false";
+api.connect();assert.equal(Socket.last.url,"wss://schachnova-play-wien.onrender.com/game");

@@ -1,16 +1,14 @@
 import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
+import { serveBrowserAsset } from './browser-static.js';
 import { pathToFileURL } from 'node:url';
-import { Chess } from 'chess.js';
+import { createGame, supportsVariant, validUci } from './rules.js';
 import { WebSocket, WebSocketServer } from 'ws';
 
 const SIDES = ['white', 'black'];
 const other = side => side === 'white' ? 'black' : 'white';
-const sideName = value => value === 'w' ? 'white' : 'black';
 const roomCode = /^[0-9A-F]{10}$/;
 const reconnectToken = /^[0-9a-f]{64}$/;
-const uciExpression = /^[a-h][1-8][a-h][1-8][qrbn]?$/;
-const toUci = move => move.from + move.to + (move.promotion ?? '');
 const secretEquals = (a, b) => timingSafeEqual(Buffer.from(a, 'hex'), Buffer.from(b, 'hex'));
 const maxPlies = 2000;
 
@@ -26,6 +24,7 @@ export function makeServer({
     requestTimeout: 10_000,
     headersTimeout: 8_000,
   }, (req, res) => {
+    if (serveBrowserAsset(req, res)) return;
     res.setHeader('content-type', 'application/json; charset=utf-8');
     res.setHeader('cache-control', 'no-store');
     if (req.method === 'GET' && req.url === '/healthz') {
@@ -58,14 +57,14 @@ export function makeServer({
   function sendState(room, side) {
     const ws = room.seats[side]?.ws;
     if (!ws) return;
-    const turn = sideName(room.chess.turn());
+    const turn = room.game.turn();
     send(ws, {
-      type: 'state', room: room.id, variant: 'standard', revision: room.revision,
+      type: 'state', room: room.id, variant: room.variant, revision: room.revision,
       moves: room.moves, status: room.status, turn, winner: room.winner, reason: room.reason,
       online: Object.fromEntries(SIDES.map(name => [name, room.seats[name]?.ws?.readyState === WebSocket.OPEN])),
-      fen: room.chess.fen(),
-      legalMoves: room.status === 'playing' && turn === side
-        ? room.chess.moves({ verbose: true }).map(toUci) : [],
+      fen: room.game.fen(),
+      ...room.game.meta(),
+      legalMoves: room.status === 'playing' && turn === side ? room.game.moves() : [],
     });
   }
 
@@ -93,6 +92,7 @@ export function makeServer({
     for (const [id, room] of rooms) {
       if (at - room.touched < roomTtlMs) continue;
       rooms.delete(id);
+      room.game.dispose();
       for (const side of SIDES) {
         const ws = room.seats[side]?.ws;
         if (!ws) continue;
@@ -121,7 +121,7 @@ export function makeServer({
     if (room.status === 'waiting' && SIDES.every(name => room.seats[name])) room.status = 'playing';
     room.touched = now();
     send(ws, {
-      type: 'joined', room: room.id, role: side, variant: 'standard', revision: room.revision,
+      type: 'joined', room: room.id, role: side, variant: room.variant, revision: room.revision,
       token: seat.token,
     });
     if (replaced && replaced !== ws) replaced.close(1008, 'Seat resumed elsewhere');
@@ -132,11 +132,11 @@ export function makeServer({
   function pregame(ws, msg) {
     if (ws.room) return reject(ws, 'already_joined', 'Du bist bereits in einem Spielraum.');
     expireRooms();
-    if (msg.type !== 'resume' && msg.variant !== 'standard') {
-      return reject(ws, 'variant_unsupported', 'Online ist nur Standardschach verfügbar.');
-    }
-
     if (msg.type === 'create') {
+      const variant = msg.variant === undefined ? 'standard' : msg.variant;
+      if (!supportsVariant(variant)) {
+        return reject(ws, 'variant_unsupported', 'Diese Variante ist online nicht verfügbar.');
+      }
       if (!['white', 'black', 'random'].includes(msg.color)) {
         return reject(ws, 'bad_color', 'Ungültige Farbwahl.');
       }
@@ -145,7 +145,7 @@ export function makeServer({
       do { id = randomBytes(5).toString('hex').toUpperCase(); } while (rooms.has(id));
       const host = msg.color === 'random' ? SIDES[randomInt(2)] : msg.color;
       const room = {
-        id, host, touched: now(), chess: new Chess(), moves: [], seats: {}, status: 'waiting',
+        id, host, variant, touched: now(), game: createGame(variant), moves: [], seats: {}, status: 'waiting',
         revision: 0, winner: null, reason: null,
       };
       rooms.set(id, room);
@@ -161,28 +161,20 @@ export function makeServer({
       return attach(ws, room, side);
     }
     if (!room || room.status === 'cancelled') return reject(ws, 'not_found', 'Kein Spielraum mit diesem Einladungs-Code gefunden.');
+    if (msg.variant !== undefined && msg.variant !== room.variant) {
+      return reject(ws, 'variant_mismatch', 'Der Einladungscode gehört zu einer anderen Schachvariante.');
+    }
     const side = SIDES.find(name => !room.seats[name]);
     if (!side) return reject(ws, 'room_full', 'Beide Spielerplätze sind bereits vergeben.');
     return attach(ws, room, side);
   }
 
-  function updateOutcome(room, mover) {
-    const chess = room.chess;
-    if (chess.isCheckmate()) {
-      room.status = 'checkmate';
-      room.winner = mover;
-      room.reason = 'checkmate';
-      return;
-    }
-    const reason = chess.isStalemate() ? 'stalemate'
-      : chess.isInsufficientMaterial() ? 'insufficient_material'
-      : chess.isThreefoldRepetition() ? 'threefold_repetition'
-      : chess.isDrawByFiftyMoves() ? 'fifty_move_rule'
-      : room.moves.length >= maxPlies ? 'move_limit'
-      : null;
-    if (reason) {
+  function updateOutcome(room) {
+    const outcome = room.game.outcome();
+    if (outcome) Object.assign(room, outcome);
+    else if (room.moves.length >= maxPlies) {
       room.status = 'draw';
-      room.reason = reason;
+      room.reason = 'move_limit';
     }
   }
 
@@ -214,19 +206,15 @@ export function makeServer({
       room.winner = other(side);
       room.reason = 'resignation';
     } else {
-      if (sideName(room.chess.turn()) !== side) {
+      if (room.game.turn() !== side) {
         return reject(ws, 'out_of_turn', 'Dein Gegenüber ist am Zug.');
       }
-      if (typeof msg.uci !== 'string' || !uciExpression.test(msg.uci)) {
+      if (!validUci(msg.uci)) {
         return reject(ws, 'illegal_move', 'Der Zug ist ungültig.');
       }
-      const requested = room.chess.moves({ verbose: true }).find(move => toUci(move) === msg.uci);
-      if (!requested) return reject(ws, 'illegal_move', 'Dieser Zug ist nicht erlaubt.');
-      room.chess.move({
-        from: requested.from, to: requested.to, promotion: requested.promotion,
-      });
+      if (!room.game.play(msg.uci)) return reject(ws, 'illegal_move', 'Dieser Zug ist nicht erlaubt.');
       room.moves.push(msg.uci);
-      updateOutcome(room, side);
+      updateOutcome(room);
     }
     room.revision++;
     room.touched = now();
@@ -275,7 +263,13 @@ export function makeServer({
 
   function close() {
     clearInterval(heartbeat);
-    for (const ws of wss.clients) ws.terminate();
+    for (const ws of wss.clients) {
+      ws.room = null;
+      ws.side = null;
+      ws.terminate();
+    }
+    for (const room of rooms.values()) room.game.dispose();
+    rooms.clear();
     return new Promise((resolve, rejectClose) => {
       wss.close();
       server.close(err => { if (err) rejectClose(err); else resolve(); });

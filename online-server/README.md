@@ -1,11 +1,17 @@
 # SchachNova: Online-Freundschaftspartien
 
-Dieser Server verarbeitet **Standardschach** (keine Online-Varianten, Rangliste,
-Uhr oder Spielerprofile). Die Schachregeln prüft der Server mit `chess.js`.
-Bei einer dreifachen Stellungswiederholung oder der 50-Züge-Regel endet die
-Freundschaftspartie automatisch, ohne gesonderten Remisantrag. Eine technische
-Obergrenze von 2.000 Halbzügen beschränkt die Größe eines Spielverlaufs.
-Verbindungsabbruch ist keine Aufgabe.
+Der Server prüft **Klassisch, Schach960, Drei-Schach, King of the Hill,
+Atomschach, Crazyhouse, Horde und Racing Kings**. Kein Konto, keine Uhr,
+keine Rangliste, keine Online-Bots. Andere Katalogvarianten bleiben lokal.
+Standardschach verwendet `chess.js`; die Varianten laufen mit
+`ffish@0.7.10` ([Fairy-Stockfish, GPLv3](https://github.com/fairy-stockfish/Fairy-Stockfish)).
+Der Server entscheidet über legale Züge und den Abschluss. Die technische
+Obergrenze beträgt 2.000 Halbzüge. Ein Verbindungsabbruch ist keine Aufgabe.
+
+Einladungen als Code oder als HTTPS-Link `/play#CODE`. Auf der PC-Browserseite
+ist keine Installation nötig. Der Link enthält nur den beitretbaren Raum,
+keinen Sitzplatzschlüssel. Der Browser speichert seinen eigenen Schlüssel nur
+lokal für das Wiederverbinden.
 
 ## Start und Test
 
@@ -18,11 +24,11 @@ npm start
 ```
 
 Der Server lauscht auf `0.0.0.0` und verwendet `PORT` (lokal standardmäßig 8080).
-Er bietet `GET /healthz` und WebSocket unter `/game`. Für ein Deployment muss der
+Er bietet `GET /healthz`, Browser-Spiel unter `/play` und WebSocket unter `/game`. Die Browser-Seite verwendet die gleichen clientseitigen Dateien wie die App, daher muss der Checkout auch `app/src/main/assets/` enthalten. Für ein Deployment muss der
 Reverse-Proxy TLS anbieten und WebSocket-Upgrades weiterleiten. Den App-Endpunkt
 auf `wss://<hostname>/game` einstellen, nicht `ws://`. Auf Render: Root
-Directory `online-server`, Build Command `npm ci --omit=dev`, Start Command
-`npm start`, Health Check Path `/healthz`. Eine Instanz verwenden; dieser Server
+Directory leer, Build Command `cd online-server && npm ci --omit=dev`, Start Command
+`cd online-server && npm start`, Health Check Path `/healthz`. Eine Instanz verwenden; dieser Server
 teilt keinen Zustand zwischen Prozessen.
 
 `CHESS_MAX_ROOMS`: Standardwert 500, zulässig 1–1.000.
@@ -47,11 +53,11 @@ großgeschriebenen Hex-Zeichen.
 
 Client-Anfragen:
 
-- `{type:"create",variant:"standard",color:"white"|"black"|"random"}`
-- `{type:"join",room,variant:"standard"}`: Belegt den freien Platz, erstellt nie
+- `{type:"create",variant,color:"white"|"black"|"random"}`
+- `{type:"join",room,variant?}`: Der Raum bestimmt die Variante; eine abweichend gewünschte Variante wird abgewiesen. Belegt den freien Platz, erstellt nie
   einen Raum.
 - `{type:"resume",room,token}`: Ersetzt eine alte Verbindung desselben Platzes.
-- `{type:"move",room,revision,uci}`: UCI, z. B. `e2e4` oder `e7e8q`.
+- `{type:"move",room,revision,uci}`: UCI, z. B. `e2e4`, `e7e8q` oder `P@e4` für einen Crazyhouse-Einsatz. Schach960-Rochaden laufen per König-auf-Turm.
 - `{type:"resign",room,revision}`: Beendet die laufende Partie für beide.
 - `{type:"cancel",room,revision}`: Der Gastgeber verwirft eine noch nicht
   angenommene Einladung; ein Gast kann ihr danach nicht mehr beitreten.
@@ -60,19 +66,19 @@ Client-Anfragen:
 
 Server-Nachrichten:
 
-- `joined`: `room`, `role` (`white`/`black`), `variant` (`standard`), `revision`,
+- `joined`: `room`, `role` (`white`/`black`), `variant`, `revision`,
   privater `token` (nur für die eigene Verbindung).
 - `state`: `room`, `variant`, `revision`, `moves` (UCI-Folge), `fen`, `status`
-  (`waiting`, `playing`, `checkmate`, `draw`, `resigned`, `cancelled`), `turn`,
+  (`waiting`, `playing`, `checkmate`, `variant_win`, `draw`, `resigned`, `cancelled`), `turn`,
   `winner` (Farbe oder null), `reason` (Code oder null), `online`
   (`{white:boolean, black:boolean}`), `legalMoves`. Der Server sendet dem jeweils
-  anderen Platz eine leere `legalMoves`-Liste.
+  anderen Platz eine leere `legalMoves`-Liste. Variantenzusätze: `pockets` für Crazyhouse und `checksRemaining` für Drei-Schach.
 - `opponent_joined` / `opponent_left`: `room`, `role` des Gegenübers.
 - `rejected`: stabiler `code` und lesbarer deutscher `reason`. Bei
   `stale_revision` folgt zusätzlich der aktuelle eigene `state`.
 - Abschlussgründe in `state.reason`: `checkmate`, `stalemate`,
   `insufficient_material`, `threefold_repetition`, `fifty_move_rule`,
-  `move_limit`, `resignation`, `host_cancelled`.
+  `move_limit`, `resignation`, `host_cancelled`, sowie variantenabhängig z. B. `third_check`, `hill_reached`, `king_exploded`, `horde_eliminated`, `finish_reached` oder `both_finished`. Bei `create` ohne Variante gilt Klassisch (kompatibel mit 1.1).
 
 `revision` steigt nur bei einem akzeptierten Zug, einer Aufgabe oder einem Verwerfen; Anwesenheit
 kann sich bei unveränderter Revision ändern. Regelprüfung und aktueller Zug

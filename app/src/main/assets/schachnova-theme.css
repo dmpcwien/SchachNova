@@ -1115,7 +1115,7 @@ body.nova-board-only-open{overflow:hidden!important;overscroll-behavior:none}
 #gameScreen.nova-board-only .boardrow>:not(#board),
 #novaOnlineScreen.nova-board-only>:not(#novaOnlineRoom,#novaOnlinePromotion,.nova-fullscreen-exit),
 #novaOnlineScreen.nova-board-only #novaOnlineRoom>:not(#novaOnlineBoardWrap),
-#novaOnlineScreen.nova-board-only #novaOnlineBoardWrap>:not(#novaOnlineBoard),
+#novaOnlineScreen.nova-board-only #novaOnlineBoardWrap>:not(#novaOnlineBoard,#onlinePocketsWhite,#onlinePocketsBlack),
 #rectPreview.nova-board-only>:not(#rectPreviewBoard,.nova-fullscreen-exit),
 #simultanPanel.nova-board-only>:not(#simultanBoard,#simultanPromotionDialog,.nova-fullscreen-exit){display:none!important}
 #gameScreen.nova-board-only :is(.game,.boardpanel,.boardrow){
@@ -1175,4 +1175,9 @@ body.nova-board-only-open .modal-overlay:not([hidden]){z-index:100!important}
   --nova-fs-v-gutter:calc(8px + env(safe-area-inset-top,0px) + env(safe-area-inset-bottom,0px));
   padding:calc(4px + env(safe-area-inset-top,0px)) calc(48px + env(safe-area-inset-right,0px)) calc(4px + env(safe-area-inset-bottom,0px)) calc(48px + env(safe-area-inset-left,0px))!important;
  }
+}
+
+/* Reserve rows still needed for legal Crazyhouse drops in board-only mode. */
+#novaOnlineScreen.nova-board-only:has(#novaOnlineBoardWrap > div:not(#novaOnlineBoard):not([hidden])){
+ --board-view-size:min(calc(var(--board-view-height) - 106px),var(--board-view-width));
 }

@@ -16,6 +16,82 @@
  });board.append(...buttons);
  let snapshot=null,selected=null,request=null,retry=0,reconnect=0,timeout=0,busy=false,seen=false;
  let lastTrigger=null,drag=null,suppressTap=0,awaiting=null;
+ const variantSelect=$("onlineVariant"),pocketsBySide={white:$("onlinePocketsWhite"),black:$("onlinePocketsBlack")};
+ const preference="schachnova.online.variant.v1",pocketPieces="PNBRQ";
+ if(variantSelect){
+  variantSelect.replaceChildren(...Object.entries(net.variants).map(([id,label])=>{
+   const option=document.createElement("option");option.value=id;option.textContent=label;return option;
+  }));
+  try{const prior=localStorage.getItem(preference);if(net.validVariant(prior))variantSelect.value=prior;}catch{}
+  variantSelect.addEventListener("change",()=>{try{localStorage.setItem(preference,variantSelect.value);}catch{}});
+ }
+ const pocketViews=Object.fromEntries(Object.entries(pocketsBySide).map(([side,pocket])=>{
+  if(!pocket)return [side,null];
+  pocket.classList.add("nova-online-pocket");pocket.hidden=true;pocket.setAttribute("role","group");
+  pocket.setAttribute("aria-label","Einsetzbare Figuren: "+color(side));
+  const heading=document.createElement("span");heading.className="nova-online-pocket-label";
+  heading.textContent="Vorrat "+color(side);pocket.replaceChildren(heading);
+  const items=Array.from(pocketPieces,piece=>{
+   const button=document.createElement("button"),img=document.createElement("img"),count=document.createElement("span");
+   button.type="button";button.dataset.dropPiece=piece;button.className="nova-online-pocket-piece";
+   img.alt="";img.src="pieces/"+(side==="white"?"w":"b")+piece+".svg";button.append(img,count);pocket.append(button);
+   button.addEventListener("click",()=>choosePocket(side,piece));
+   return {button,count,piece};
+  });
+  return [side,{pocket,items,heading}];
+ }));
+ function renderPockets(s,legal){
+  const visible=s.variant==="crazyhouse";
+  for(const [side,view] of Object.entries(pocketViews)){
+   if(!view)continue;
+   const {pocket,items}=view;
+   const hasPieces=visible&&items.some(({piece})=>s.pockets?.[side]?.[piece]>0);
+   pocket.hidden=!hasPieces;
+   if(!hasPieces)continue;
+   const own=side===s.role;
+   pocket.classList.toggle("nova-online-pocket-own",own);
+   if(pocket.parentElement===board.parentElement){
+    if(own&&board.nextElementSibling!==pocket)board.after(pocket);
+    if(!own&&board.previousElementSibling!==pocket)board.before(pocket);
+   }
+   for(const {button,count,piece} of items){
+    const quantity=s.pockets?.[side]?.[piece]||0;
+    button.hidden=quantity===0;
+    count.textContent=String(quantity);
+    const allowed=own&&legal.some(move=>move.startsWith(piece+"@"));
+    button.disabled=!allowed;button.setAttribute("aria-pressed",String(allowed&&selected===piece+"@"));
+    button.setAttribute("aria-label",pieceNames[piece.toLowerCase()]+" · "+color(side)+" · "+quantity+(allowed?" · Einsetzen":""));
+   }
+  }
+ }
+ function choosePocket(side,piece){
+  if(busy||!snapshot||!net.state.connected||snapshot.role!==side||snapshot.variant!=="crazyhouse")return;
+  const source=piece+"@";
+  if(!snapshot.legalMoves.some(move=>move.startsWith(source)))return;
+  selected=selected===source?null:source;render();
+ }
+ function prefillFromHash(){
+  const code=net.inviteRoom(window.location?.hash||"");
+  if(code) $("novaOnlineJoinCode").value=code;
+ }
+ function fillInvite(room){
+  const link=$("onlineLink"),url=net.inviteUrl(room);
+  if(link&&url)link.value=url;
+ }
+ async function shareInvite(){
+  const url=net.inviteUrl(snapshot?.room||net.state.room);
+  if(!url)return;
+  if(typeof navigator.share==="function"){
+   try{await navigator.share({title:"SchachNova",text:"Spiel mit mir Schach!",url});return;}
+   catch(e){if(e?.name==="AbortError")return;}
+  }
+  try{await navigator.clipboard.writeText(url);status("Browser-Einladungslink kopiert.");}
+  catch{
+   const input=$("onlineLink");
+   if(input){input.hidden=false;input.focus();input.select();status("Browser-Link markiert. Du kannst ihn jetzt kopieren.");}
+   else status("Einladungslink: "+url);
+  }
+ }
  function saved(){
   try{
    const s=JSON.parse(localStorage.getItem(key)||"null");
@@ -33,6 +109,7 @@
  function pending(flag){
   busy=flag;if(!flag){awaiting=null;clearTimeout(timeout);timeout=0;}
   for(const id of ["novaOnlineCreate","novaOnlineJoin","novaOnlineResume"])$(id).disabled=flag;
+  if(variantSelect)variantSelect.disabled=flag;
  }
  function connect(action,viaRetry=false){
   if(!viaRetry){clearTimeout(reconnect);retry=0;}
@@ -51,7 +128,8 @@
   snapshot=null;seen=false;selected=null;request=null;
   pending(false);mode(false);
   $("novaOnlineResume").hidden=!saved();
-  status("Klassisches Schach ohne Uhr. Spiele mit jemandem per Einladungscode.");
+  prefillFromHash();
+  status($("novaOnlineJoinCode").value?"Einladung bereit. Tritt mit dem Code bei.":"Wähle eine Variante oder tritt mit einem Einladungscode oder Browser-Link bei.");
   $("novaOnlineBack").focus();
  }
  function close(){
@@ -64,16 +142,21 @@
  function closePromotion(){const d=$("novaOnlinePromotion");if(d.open)d.close();}
  function render(){
   if(!snapshot)return;
-  const s=snapshot,last=s.moves.at(-1),legal=(!busy&&net.state.connected)?s.legalMoves:[];
-  const choices=new Set(legal.filter(m=>m.slice(0,2)===selected).map(m=>m.slice(2,4)));
+  const s=snapshot,last=net.moveSquares(s.moves.at(-1)),legal=(!busy&&net.state.connected)?s.legalMoves:[];
+  const choices=new Set(legal.map(net.moveSquares).filter(([from])=>from===selected).map(([,to])=>to));
+  renderPockets(s,legal);
   (s.role==="black"?[...order].reverse():order).forEach((i,j)=>{
    const b=buttons[j], f=s.board[i],square=pos(i),colored=f!==".",team=f===f.toUpperCase()?"w":"b";
    b.dataset.square=square;
    const cls="sq "+(((i>>3)+(i%8))%2===0?"light":"dark")+
-    (last?.slice(0,2)===square||last?.slice(2,4)===square?" lastmove":"")+
+    (last.includes(square)?" lastmove":"")+
     (selected===square?" selected":"")+(choices.has(square)?" target":"");
    if(b.className!==cls)b.className=cls;
-   const label=square+(colored?", "+pieceNames[f.toLowerCase()]+(team==="w"?" Weiß":" Schwarz"):", leer");
+   const castlingTarget=choices.has(square)&&s.variant==="chess960"&&selected&&
+    f.toLowerCase()==="r"&&s.board[files.indexOf(selected[0])+(8-Number(selected[1]))*8]?.toLowerCase()==="k";
+   const dropTarget=choices.has(square)&&selected?.endsWith("@");
+   const label=square+(colored?", "+pieceNames[f.toLowerCase()]+(team==="w"?" Weiß":" Schwarz"):", leer")+
+    (castlingTarget?" · Rochade":dropTarget?" · Einsetzfeld":"");
    if(b.getAttribute("aria-label")!==label)b.setAttribute("aria-label",label);
    b.setAttribute("aria-pressed",String(selected===square));
    if(b.dataset.piece!==f){
@@ -91,15 +174,24 @@
   $("novaOnlineReconnect").hidden=net.state.connected;
   $("novaOnlineNew").hidden=["waiting","playing"].includes(s.status);
   $("novaOnlineInvite").hidden=s.status!=="waiting";
-  $("novaOnlineSide").textContent="Du spielst "+color(s.role)+".";
+  const checks=s.variant==="threecheck"&&s.checksRemaining?
+   " · Schach bis zum Sieg: Weiß "+s.checksRemaining.white+", Schwarz "+s.checksRemaining.black:"";
+  $("novaOnlineSide").textContent=net.variants[s.variant]+" · Du spielst "+color(s.role)+"."+checks;
+  if($("onlineShare"))$("onlineShare").hidden=s.status!=="waiting";
   if(!net.state.connected)return;
-  if(s.status==="waiting")status("Warte auf deinen Mitspieler. Gib ihm den Einladungscode.");
+  if(s.status==="waiting")status("Warte auf deinen Mitspieler. Teile den Browser-Link oder den Einladungscode.");
   else if(active)status(s.online[s.role==="white"?"black":"white"]===false?
     (s.turn===s.role?"Gegner offline. Du kannst deinen Zug machen.":"Gegner offline. Warte auf die Wiederverbindung."):
     (s.turn===s.role?"Du bist am Zug.":"Dein Mitspieler ist am Zug."));
   else if(s.status==="draw")status("Remis.");
   else if(s.status==="cancelled")status("Einladung verworfen.");
-  else status((s.winner===s.role?"Du gewinnst":"Du verlierst")+(s.status==="checkmate"?" durch Schachmatt.":" durch Aufgabe."));
+  else{
+   const reasons={third_check:"durch das dritte Schach",hill_reached:"mit dem König im Zentrum",
+    king_exploded:"durch Explosion des Königs",horde_eliminated:"durch Ausschalten der Horde",
+    finish_reached:"durch Erreichen der Ziellinie"};
+   const reason=s.status==="checkmate"?"durch Schachmatt":s.status==="resigned"?"durch Aufgabe":reasons[s.reason]||"nach der Variantenregel";
+   status((s.winner===s.role?"Du gewinnst":"Du verlierst")+" "+reason+".");
+  }
  }
  function move(uci){
   if(!snapshot?.legalMoves.includes(uci)||busy||!net.state.connected)return;
@@ -114,7 +206,9 @@
   if(performance.now()<suppressTap||busy||!snapshot||!net.state.connected)return;
   const legal=snapshot.legalMoves;
   if(selected===square){selected=null;render();return;}
-  const options=legal.filter(m=>m.startsWith((selected||"....")+square));
+  const options=legal.filter(m=>{
+   const [source,target]=net.moveSquares(m);return source===selected&&target===square;
+  });
   if(options.length===1){move(options[0]);return;}
   if(options.length>1){
    const dialog=$("novaOnlinePromotion"),revision=snapshot.revision,current=snapshot.room;
@@ -124,7 +218,7 @@
    }
    dialog.showModal();return;
   }
-  selected=legal.some(m=>m.startsWith(square))?square:null;
+  selected=legal.some(m=>net.moveSquares(m)[0]===square)?square:null;
   render();
  }
  function resume(viaRetry=false){
@@ -140,7 +234,7 @@
   if(event.type==="connected"){
    try{request?.();}catch(e){pending(false);status(e.message);}
   }else if(event.type==="joined"){
-   store({room:event.room,token:event.token});$("novaOnlineCode").value=event.room;
+   store({room:event.room,token:event.token});$("novaOnlineCode").value=event.room;fillInvite(event.room);
    mode(true);$("novaOnlineRoom").scrollIntoView({block:"start"});status("Spielstand wird geladen …");
   }else if(event.type==="state"){
    if(snapshot&&snapshot.revision!==event.revision)closePromotion();
@@ -161,14 +255,18 @@
   }else if(event.type==="error"&&!snapshot){status("Spielserver wird geweckt oder ist momentan nicht erreichbar …");}
  });
  $("novaOnlineBack").onclick=close;
- $("novaOnlineCreate").onclick=()=>connect(()=>net.create($("novaOnlineColor").value));
+ $("novaOnlineCreate").onclick=()=>{
+  const variant=variantSelect?.value||"standard",side=$("novaOnlineColor").value;
+  connect(()=>net.create(side,variant));
+ };
  $("novaOnlineResume").onclick=()=>resume();
  $("novaOnlineReconnect").onclick=()=>resume();
  $("novaOnlineJoinForm").addEventListener("submit",e=>{
-  e.preventDefault();const code=$("novaOnlineJoinCode").value.trim().toUpperCase();
-  if(!net.validRoom(code)){status("Bitte gib einen gültigen Einladungscode ein.");return;}
+  e.preventDefault();const code=net.inviteRoom($("novaOnlineJoinCode").value);
+  if(!code){status("Bitte gib einen gültigen Einladungscode oder Browser-Link ein.");return;}
   connect(()=>net.join(code));
  });
+ if($("onlineShare"))$("onlineShare").onclick=shareInvite;
  $("novaOnlineCopy").onclick=async()=>{
   const input=$("novaOnlineCode");
   try{await navigator.clipboard.writeText(input.value);status("Einladungscode kopiert.");}

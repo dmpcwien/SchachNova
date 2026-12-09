@@ -2,6 +2,10 @@
 
 Neue Android-Schach-App, unabhängig vom bisherigen Schachprojekt.
 
+## SchachNova 1.2.0
+
+[Online-Freundschaftspartien: acht Spielarten und PC-Browser](online-server/README.md)
+
 ## SchachNova 1.1.0
 
 [Lokale Varianten, Brett-Vollbild und Online-Einladungen](docs/schachnova-1.1.md)

@@ -3,6 +3,7 @@ import { once } from 'node:events';
 import test from 'node:test';
 import { WebSocket } from 'ws';
 import { makeServer } from '../server.js';
+import { ONLINE_VARIANTS } from '../rules.js';
 
 async function fixture(t, options) {
   const { server, close } = makeServer(options);
@@ -21,7 +22,7 @@ async function fixture(t, options) {
     });
     await once(ws, 'open');
     async function get(type, match = () => true) {
-      function index() { return inbox.findIndex(msg => msg.type === type && match(msg)); }
+      function index() { return inbox.findIndex(msg => (type === '*' || msg.type === type) && match(msg)); }
       if (index() < 0) {
         await new Promise((resolve, reject) => {
           const timer = setTimeout(() => {
@@ -81,7 +82,7 @@ async function setup(connect, color = 'white') {
   return { white, black, creator, invited, room: a.room, a, b };
 }
 
-test('health endpoint, invite does not create, nonstandard unavailable; creator may choose black', async t => {
+test('health endpoint, invite does not create, unsupported variants rejected; creator may choose black', async t => {
   const { connect, base } = await fixture(t);
   const response = await fetch(`http://${base}/healthz`);
   assert.equal(response.status, 200);
@@ -90,7 +91,7 @@ test('health endpoint, invite does not create, nonstandard unavailable; creator 
   const stranger = await connect();
   stranger.send({ type: 'join', room: 'AAAAAAAAAA', variant: 'standard' });
   assert.equal((await stranger.get('rejected')).code, 'not_found');
-  stranger.send({ type: 'create', color: 'white', variant: 'chess960' });
+  stranger.send({ type: 'create', color: 'white', variant: 'bughouse' });
   assert.equal((await stranger.get('rejected')).code, 'variant_unsupported');
   const { room } = await setup(connect, 'black');
   stranger.send({ type: 'join', room, variant: 'standard' });
@@ -240,4 +241,117 @@ test('only the host can cancel an unaccepted invitation; cancellation is termina
     peer.send({ type: 'cancel', room: match.room, revision: 0 });
     assert.equal((await peer.get('rejected')).code, 'cannot_cancel');
   }
+});
+
+test('stored variant is authoritative for each invitation, including old standard clients', async t => {
+  const { connect } = await fixture(t);
+  const oldClient = await connect();
+  oldClient.send({ type: 'create', color: 'white' });
+  assert.equal((await oldClient.get('joined')).variant, 'standard');
+  const rooms = await Promise.all(ONLINE_VARIANTS.map(async variant => {
+    const white = await connect();
+    const black = await connect();
+    white.send({ type: 'create', variant, color: 'white', fen: 'not accepted from clients' });
+    const joined = await white.get('joined');
+    assert.equal(joined.variant, variant);
+    black.send({ type: 'join', room: joined.room, variant: variant === 'standard' ? 'atomic' : 'standard' });
+    assert.equal((await black.get('rejected')).code, 'variant_mismatch');
+    black.send({ type: 'join', room: joined.room });
+    const joinedB = await black.get('joined');
+    assert.equal(joinedB.variant, variant);
+    const [whiteState, blackState] = await Promise.all([
+      white.get('state', m => m.status === 'playing'), black.get('state', m => m.status === 'playing'),
+    ]);
+    assert.equal(whiteState.fen, blackState.fen);
+    assert.equal(whiteState.variant, variant);
+    assert.ok(whiteState.legalMoves.length);
+    assert.deepEqual(blackState.legalMoves, []);
+    if (variant === 'horde') assert.doesNotMatch(whiteState.fen, /K/);
+    if (variant === 'threecheck') assert.deepEqual(whiteState.checksRemaining, { white: 3, black: 3 });
+    return { white, black, room: joined.room, variant, state: whiteState };
+  }));
+  assert.equal(new Set(rooms.map(room => room.room)).size, ONLINE_VARIANTS.length);
+  await Promise.all(rooms.map(async ({ white, black, room, variant, state }) => {
+    const uci = state.legalMoves[0];
+    white.send({ type: 'move', room, revision: 0, uci });
+    const moved = await black.get('state', m => m.revision === 1);
+    assert.equal(moved.variant, variant);
+    assert.notEqual(moved.fen, state.fen);
+    assert.deepEqual(moved.moves, [uci]);
+  }));
+});
+
+async function variantMatch(connect, variant) {
+  const white = await connect();
+  const black = await connect();
+  white.send({ type: 'create', variant, color: 'white' });
+  const a = await white.get('joined');
+  black.send({ type: 'join', room: a.room });
+  await black.get('joined');
+  const m = state => state.status === 'playing';
+  await Promise.all([white.get('state', m), black.get('state', m)]);
+  return { white, black, room: a.room, token: a.token };
+}
+
+test('Crazyhouse capture, drop, duplicate revision and token reconnect stay consistent', async t => {
+  const { connect } = await fixture(t);
+  const { white, black, room, token } = await variantMatch(connect, 'crazyhouse');
+  white.send({ type: 'move', room, revision: 0, uci: 'P@e4' });
+  assert.equal((await white.get('rejected')).code, 'illegal_move');
+  const line = ['e2e4', 'd7d5', 'e4d5', 'g8f6', 'P@e4'];
+  for (const [revision, uci] of line.entries()) {
+    const mover = revision % 2 === 0 ? white : black;
+    mover.send({ type: 'move', room, revision, uci });
+    if (revision === 4) mover.send({ type: 'move', room, revision, uci });
+    const predicate = m => m.revision === revision + 1;
+    const [a, b] = await Promise.all([white.get('state', predicate), black.get('state', predicate)]);
+    assert.deepEqual(a.pockets, b.pockets);
+    if (revision === 2 || revision === 3) assert.equal(a.pockets.white.P, 1);
+    if (revision === 3) assert.ok(a.legalMoves.includes('P@e4'));
+    if (revision === 4) {
+      assert.deepEqual(a.pockets, { white: {}, black: {} });
+      assert.deepEqual(a.moves, line);
+      assert.equal((await mover.get('rejected')).code, 'stale_revision');
+    }
+  }
+  await white.close();
+  const reconnect = await connect();
+  reconnect.send({ type: 'resume', room, token, variant: 'standard' });
+  assert.equal((await reconnect.get('joined')).variant, 'crazyhouse');
+  const resumed = await reconnect.get('state');
+  assert.equal(resumed.revision, line.length);
+  assert.deepEqual(resumed.moves, line);
+  assert.deepEqual(resumed.pockets, { white: {}, black: {} });
+});
+
+test('two competing guests cannot occupy the same variant seat; center win is authoritative', async t => {
+  const { connect } = await fixture(t);
+  const white = await connect();
+  const guests = [await connect(), await connect()];
+  white.send({ type: 'create', variant: 'kingofthehill', color: 'white' });
+  const a = await white.get('joined');
+  for (const guest of guests) guest.send({ type: 'join', room: a.room });
+  const results = await Promise.all(guests.map(peer =>
+    peer.get('*', msg => ['joined', 'rejected'].includes(msg.type))));
+  const winnerIndex = results.findIndex(x => x?.type === 'joined');
+  assert.notEqual(winnerIndex, -1);
+  assert.equal(results[1 - winnerIndex]?.code, 'room_full');
+  const black = guests[winnerIndex];
+  const line = ['e2e4', 'a7a6', 'e1e2', 'a6a5', 'e2d3', 'a5a4', 'd3d4'];
+  for (const [revision, uci] of line.entries()) {
+    const mover = revision % 2 === 0 ? white : black;
+    mover.send({ type: 'move', room: a.room, revision, uci });
+    const [state] = await Promise.all([
+      white.get('state', m => m.revision === revision + 1),
+      black.get('state', m => m.revision === revision + 1),
+    ]);
+    if (revision === line.length - 1) {
+      assert.equal(state.status, 'variant_win');
+      assert.equal(state.reason, 'hill_reached');
+      assert.equal(state.winner, 'white');
+      assert.deepEqual(state.legalMoves, []);
+    }
+  }
+  black.send({ type: 'move', room: a.room, revision: line.length, uci: 'b7b6' });
+  assert.equal((await black.get('rejected')).code, 'not_playing');
 });

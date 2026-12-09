@@ -20,3 +20,19 @@
 #novaOnlinePromotion .nova-online-row{justify-content:flex-start}
 #novaOnlineResignConfirm{margin:10px 0}
 #novaOnlineScreen button:focus-visible{outline:2px solid #fee49d;outline-offset:-2px}
+#novaOnlineScreen #novaOnlineSide{line-height:1.35;overflow-wrap:anywhere}
+#novaOnlineScreen #onlineLink{max-width:100%;margin-top:5px}
+.nova-online-pocket{
+ display:flex;align-items:center;gap:4px;height:44px;min-width:0;overflow-x:auto;
+ padding:3px 4px;box-sizing:border-box;font-size:.81rem;color:#c9e6fa
+}
+.nova-online-pocket-own{background:#102840;border-radius:0 0 8px 8px}
+.nova-online-pocket-label{font-size:.77rem;flex:0 0 auto;margin-inline-end:3px}
+#novaOnlineScreen button.nova-online-pocket-piece{
+ display:inline-flex;align-items:center;justify-content:center;gap:1px;
+ flex:0 0 auto;min-width:36px;min-height:38px;padding:2px 3px;border:1px solid #477399;border-radius:6px;
+ color:#f0f8ff;background:#18384f;font-size:.78rem
+}
+#novaOnlineScreen .nova-online-pocket-piece img{display:block;width:24px;height:24px;pointer-events:none}
+#novaOnlineScreen .nova-online-pocket-piece:disabled{opacity:.68}
+#novaOnlineScreen .nova-online-pocket-piece[aria-pressed=true]{color:#102840;background:#fee49d;border-color:#fff}
