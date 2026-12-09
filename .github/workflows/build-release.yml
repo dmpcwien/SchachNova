@@ -2,13 +2,13 @@ name: Build SchachNova signed release APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, schachnova-1.1-fertig]
     tags: ['v*']
 permissions:
   contents: read
 jobs:
   release:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -66,6 +66,7 @@ jobs:
           test -n "$STORE_PASSWORD" || { echo "::error::Missing SCHACHNOVA_STORE_PASSWORD"; exit 1; }
           test -n "$KEY_ALIAS" || { echo "::error::Missing SCHACHNOVA_KEY_ALIAS"; exit 1; }
           test -n "$KEY_PASSWORD" || { echo "::error::Missing SCHACHNOVA_KEY_PASSWORD"; exit 1; }
+          umask 077
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/schachnova-release.jks"
           echo "SCHACHNOVA_KEYSTORE_PATH=$RUNNER_TEMP/schachnova-release.jks" >> "$GITHUB_ENV"
           echo "SCHACHNOVA_STORE_PASSWORD=$STORE_PASSWORD" >> "$GITHUB_ENV"
@@ -83,11 +84,36 @@ jobs:
         run: |
           bash scripts/install-fairy-stockfish.sh
           node scripts/test-fairy-uci.cjs "$PWD/app/src/main/assets/fairy-stockfish-core.js"
+      - name: Bundle and test advanced variant rules
+        run: |
+          bash scripts/install-advanced-variants.sh
+          node scripts/test-advanced-variants.cjs
+      - name: Test online game server
+        working-directory: online-server
+        run: |
+          npm ci --omit=dev
+          npm test
       - name: Check all JavaScript sources
         run: |
           find app/src/main/assets -maxdepth 1 -name '*.js' ! -name 'stockfish-19-lite-single.js' ! -name 'fairy-stockfish.js' -print0 | xargs -0 -n1 node --check
       - name: Run full chess regression suite
         run: bash scripts/run-tests.sh
+      - name: Test mobile board, variants and multiplayer
+        run: |
+          python3 -m venv "$RUNNER_TEMP/schach-browser"
+          source "$RUNNER_TEMP/schach-browser/bin/activate"
+          pip install playwright==1.56.0
+          playwright install --with-deps chromium
+          export CHROMIUM_PATH=$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
+          python tests/board-fullscreen.browser.py
+          python tests/duck-game.browser.py
+          python tests/bughouse.browser.py
+          python tests/online-game.browser.py
+          python -m http.server 8181 --bind 127.0.0.1 --directory app/src/main/assets &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for n in {1..20}; do curl -fs http://127.0.0.1:8181/index.html >/dev/null && break; sleep 1; done
+          python scripts/test-advanced-variants-browser.py
       - name: Synchronize visible version with Android versionName
         run: |
           set -euo pipefail
@@ -109,7 +135,14 @@ jobs:
         run: |
           APK=app/build/outputs/apk/release/app-release.apk
           test -s "$APK"
-          "$ANDROID_SDK_ROOT/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
+          sdk="$ANDROID_SDK_ROOT/build-tools/35.0.0"
+          "$sdk/apksigner" verify --verbose --print-certs "$APK" > "$RUNNER_TEMP/chess-signature.txt"
+          cat "$RUNNER_TEMP/chess-signature.txt"
+          grep -F 'certificate SHA-256 digest: 868e025e0b7b1d55f1fcc907f116f6791029b0a5dbf45c22c123ed45e0421cf7' "$RUNNER_TEMP/chess-signature.txt"
+          "$sdk/aapt" dump badging "$APK" > "$RUNNER_TEMP/chess-package.txt"
+          grep -F "package: name='at.schachnova.app'" "$RUNNER_TEMP/chess-package.txt"
+          grep -F 'advanced-variants-engine/ffish.wasm' <(unzip -Z1 "$APK")
+          grep -F 'assets/online-client.js' <(unzip -Z1 "$APK")
           sha256sum "$APK" > app/build/outputs/apk/release/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
@@ -117,4 +150,4 @@ jobs:
           path: |
             app/build/outputs/apk/release/app-release.apk
             app/build/outputs/apk/release/SHA256SUMS.txt
-          retention-days: 1
+          retention-days: 3

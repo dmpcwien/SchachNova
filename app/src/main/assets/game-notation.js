@@ -43,13 +43,27 @@
   return "*";
  }
  function escapeTag(s){return String(s).replace(/\\/g,"\\\\").replace(/"/g,'\\"').replace(/[\r\n]/g," ").slice(0,200);}
+ function chess960Fen(s){
+  if(!s?.b||!s.rookRights)return null;
+  const rows=[];
+  for(let rank=0;rank<8;rank++){
+   const row=s.b.slice(rank*16,rank*16+8).join("").replace(/\.+/g,run=>String(run.length));
+   rows.push(row);
+  }
+  const rights=[1,2,4,8].filter(bit=>s.c&bit).map(bit=>{
+   const rook=Number(Object.keys(s.rookRights).find(key=>s.rookRights[key]===bit));
+   const file=FILES[rook&7];
+   return bit<4?file.toUpperCase():file;
+  }).join("");
+  return rows.join("/")+" "+(s.t===1?"w":"b")+" "+(rights||"-")+" "+(s.ep>=0?square(s.ep):"-")+" "+s.half+" "+s.full;
+ }
  function generate(game,rules){
   const moves=game?.moves,positions=game?.positions;
   if(!Array.isArray(moves)||!Array.isArray(positions)||positions.length!==moves.length+1||!moves.every(validMove))throw Error("Zugfolge oder Stellungen sind unvollständig");
   const classical=(game.variant||"standard")==="standard";
   const date=new Date(game.timestamp);
   const ymd=Number.isNaN(date.getTime())?"????.??.??":date.getFullYear()+"."+String(date.getMonth()+1).padStart(2,"0")+"."+String(date.getDate()).padStart(2,"0");
-  const result=classical?resultOf(game,rules):"*";
+  const result=(classical||game.variant==="chess960")?resultOf(game,rules):"*";
   const tags=['[Event "'+escapeTag(game.event||"SchachNova Offline")+'"]','[Site "Android"]','[Date "'+ymd+'"]'];
   if(game.round!==undefined&&game.round!==null)tags.push('[Round "'+escapeTag(game.round)+'"]');
   tags.push('[White "'+escapeTag(game.white||"Weiß")+'"]','[Black "'+escapeTag(game.black||"Schwarz")+'"]','[Result "'+result+'"]');
@@ -58,6 +72,10 @@
   if(classical&&String(game.message||"").startsWith("Zeitüberschreitung ("))
    tags.push('[Termination "Time forfeit"]');
   if(!classical)tags.push('[Variant "'+escapeTag(game.variant)+'"]');
+  if(game.variant==="chess960"){
+   const fen=chess960Fen(positions[0]);
+   if(fen)tags.push('[SetUp "1"]','[FEN "'+escapeTag(fen)+'"]');
+  }
   const parts=[];
   for(let i=0;i<moves.length;i++){
    const state=positions[i];

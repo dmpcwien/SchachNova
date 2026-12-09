@@ -1,0 +1,25 @@
+#duckScreen[hidden]{display:none!important}
+#duckScreen{box-sizing:border-box;width:min(100%,620px);margin:0 auto;padding:10px 12px;color:#eff8ff}
+#duckScreen .duck-top,#duckScreen .duck-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#duckScreen .duck-top{justify-content:space-between}
+#duckScreen h2,#duckScreen h3{margin:0}
+#duckScreen .duck-top h2{font-size:clamp(1rem,4vw,1.35rem)}
+#duckScreen button:not(.sq){min-height:44px}
+#duckScreen #duckBoard{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(8,minmax(0,1fr));width:100%;height:auto;max-width:none;aspect-ratio:1;box-sizing:border-box;touch-action:none}
+#duckScreen #duckBoard .sq{position:relative;min-width:0;min-height:0;aspect-ratio:1;display:grid;place-items:center;touch-action:none}
+#duckScreen #duckBoard .sq .piece-img{max-width:90%;max-height:90%;object-fit:contain;pointer-events:none}
+#duckScreen .duck-marker{font-size:clamp(14px,7vw,42px);filter:drop-shadow(0 1px 2px #082330);pointer-events:none}
+#duckScreen .duck-controls,#duckScreen details{margin-top:10px}
+#duckScreen details{padding:10px 12px;border:1px solid #477399;border-radius:12px;background:#102840}
+#duckScreen summary{cursor:pointer;min-height:36px;font-weight:650}
+#duckScreen #duckStatus{margin:8px 0;min-height:1.6em;font-weight:700}
+#duckScreen .duck-last{box-shadow:inset 0 0 0 3px #ffd766}
+#duckScreen .duck-selected{outline:3px solid #ffe173;outline-offset:-3px}
+#duckScreen .duck-target:not(:has(.piece-img))::after{
+ content:"";position:absolute;width:24%;height:24%;border-radius:50%;background:#10274399;pointer-events:none
+}
+#duckScreen .duck-target:has(.piece-img){outline:3px dashed #ffd766;outline-offset:-3px}
+#duckScreen [data-phase="duck"] .duck-target::after{background:#087facaa;border:1px solid #beefff}
+#duckScreen :is(button,summary):focus-visible{outline:3px solid #ffe173;outline-offset:-3px}
+#duckScreen dialog{max-width:min(440px,90vw);border:1px solid #8cc9ed;border-radius:12px;padding:14px;background:#102841;color:#fff}
+#duckScreen dialog::backdrop{background:#061a2acc}

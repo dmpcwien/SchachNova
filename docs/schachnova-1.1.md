@@ -1,0 +1,8 @@
+# SchachNova 1.1 · Lokale Varianten und Einladungen
+- Standardschach und alle 30 im App-Katalog benannten Varianten sind lokal spielbar: die klassischen Varianten, Schach960, Horde, Racing Kings, Entenschach, Tandemschach und die zusätzlich über Fairy-Stockfish geprüften Varianten.
+- Tandemschach ist lokal für vier Personen an einem Gerät; beide Bretter haben gekoppelte Reserven. Varianten mit eigenen Reservefiguren zeigen diese auch im Brettmodus, damit Einsetzungen möglich bleiben. Die Engine-Varianten sind lokal zu zweit, ohne Uhr.
+- Brett-Vollbild blendet Menü und Spielinformationen aus. Über × oder Android-Zurück endet der Modus; für Sonderzüge bleiben notwendige Auswahlfelder verfügbar. Kamera-/Health-/Kontoberechtigungen werden nicht benötigt.
+- Online ist Standardschach ohne Uhr mit genau einem Mitspieler per privatem Einladungscode verfügbar. Kein Konto, keine Rangliste, keine Online-Varianten. Nur der Server entscheidet über legale Züge und Spielende. Der lokale Offline-Spielstand wird nicht überschrieben.
+- Die Internetberechtigung dient Online-Schach. Der Dienst verarbeitet zufällige Raumcodes, Sitzplatzschlüssel, Zugverlauf und Spielerrollen, keine Namen oder Konten. Einladungscodes nur an gewünschte Mitspieler geben.
+- Der kostenlose Server speichert Räume im Arbeitsspeicher. Eine kurz unterbrochene Verbindung kann denselben Spielerplatz wiederherstellen; ein Server-Neustart oder ein abgelaufener Raum löscht den Online-Spielstand. Beim Start nach Inaktivität kann die Verbindung länger dauern.
+- Regeln/Lizenzen: `variant-verification.md` und `advanced-variants.md`; Online-Protokoll und Dienstgrenzen: `online-server/README.md`.

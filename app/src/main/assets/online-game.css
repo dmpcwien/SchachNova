@@ -1,0 +1,22 @@
+#novaOnlineScreen[hidden],#novaOnlineScreen [hidden]{display:none!important}
+#novaOnlineScreen{width:min(100%,620px);max-width:100%;margin-inline:auto;padding:12px;box-sizing:border-box;min-width:0}
+#novaOnlineScreen h2,#novaOnlineScreen h3{margin:0}
+#novaOnlineScreen h2{font-size:clamp(1.15rem,4vw,1.5rem)}
+#novaOnlineScreen p{margin:7px 0;color:#dcecff;line-height:1.4;overflow-wrap:anywhere}
+#novaOnlineScreen button:not(.sq),#novaOnlineScreen select,#novaOnlineScreen input{min-height:44px;min-width:0;font:inherit;box-sizing:border-box}
+#novaOnlineHeader,#novaOnlineBoardTools,.nova-online-row{display:flex;align-items:center;justify-content:space-between;gap:7px;flex-wrap:wrap}
+#novaOnlineHeader{margin-bottom:8px}
+.nova-online-panel{background:#102840;border:1px solid #477399;border-radius:12px;padding:12px;margin:9px 0;min-width:0}
+#novaOnlineStatus{min-height:2.7em;font-weight:650}
+#novaOnlineBoardWrap{width:min(100%,500px);margin-inline:auto;min-width:0}
+#novaOnlineBoard{width:100%;height:auto;max-width:none;aspect-ratio:1/1;touch-action:none}
+#novaOnlineBoardTools{margin-bottom:7px}
+#novaOnlineScreen form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}
+#novaOnlineScreen form label{display:grid;gap:4px;min-width:0}
+#novaOnlineScreen input{width:100%;max-width:100%}
+#novaOnlineCode{max-width:15ch;font-weight:750;letter-spacing:.07em}
+#novaOnlinePromotion{background:#102841;color:#fff;border:1px solid #8cc9ed;border-radius:14px;max-width:min(460px,90vw);padding:16px}
+#novaOnlinePromotion::backdrop{background:#061a2acc}
+#novaOnlinePromotion .nova-online-row{justify-content:flex-start}
+#novaOnlineResignConfirm{margin:10px 0}
+#novaOnlineScreen button:focus-visible{outline:2px solid #fee49d;outline-offset:-2px}

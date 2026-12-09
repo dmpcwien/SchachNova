@@ -18,7 +18,7 @@ for(const mode of ["torpedo","berolina","hoppelpoppel"]){
   evaluate(mode,`const s=${JSON.stringify(base(b))};const ms=legal(s).filter(m=>m[0]===100);if(!ms.some(m=>m[1]===85))throw Error("Berolina pawn must move diagonally");if(!ms.some(m=>m[1]===84))throw Error("Berolina pawn must capture straight");`);
  }else{
   b[82]="B";b[83]="N";
-  evaluate(mode,`const s=${JSON.stringify(base(b))};const bm=legal(s).filter(m=>m[0]===82);const nm=legal(s).filter(m=>m[0]===83);if(!bm.some(m=>m[1]===49))throw Error("Hoppel bishop must leap like knight");if(!nm.some(m=>m[1]===66))throw Error("Hoppel knight must slide diagonally");`);
+  evaluate(mode,`const s=${JSON.stringify(base(b))};const bm=legal(s).filter(m=>m[0]===82);const nm=legal(s).filter(m=>m[0]===83);if(!bm.some(m=>m[1]===65))throw Error("Hoppel bishop must move diagonally without capturing");if(!nm.some(m=>m[1]===50))throw Error("Hoppel knight must leap without capturing");`);
  }
 }
 {

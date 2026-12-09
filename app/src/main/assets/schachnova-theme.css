@@ -917,18 +917,6 @@ button:not(:disabled){touch-action:manipulation}
 @media(prefers-reduced-motion:reduce){#gameScreen.local-face-to-face #board .piece-img{transition:none}}
 
 
-/* Local two-player fullscreen: board stays fixed, only its viewing area expands. */
-#gameScreen .local-fullscreen-toggle{border:1px solid #7a9fc3;background:#1b3854;color:#f4f8ff;border-radius:12px;padding:9px 12px;font-weight:750;white-space:nowrap}
-#gameScreen.local-board-fullscreen{position:fixed!important;inset:0!important;z-index:99999!important;overflow:auto!important;background:#091727!important;padding:8px!important;box-sizing:border-box}
-#gameScreen.local-board-fullscreen .backhome,#gameScreen.local-board-fullscreen .side,#gameScreen.local-board-fullscreen .premove-actions,#gameScreen.local-board-fullscreen #liveCoachPanel{display:none!important}
-#gameScreen.local-board-fullscreen .headline{display:flex!important;justify-content:flex-end!important;gap:8px;margin:0 0 5px!important}
-#gameScreen.local-board-fullscreen .headline .turnpanel,#gameScreen.local-board-fullscreen .headline #coachButton{display:none!important}
-#gameScreen.local-board-fullscreen .game{display:block!important;width:100%!important;max-width:100%!important;margin:0 auto!important;padding:0!important}
-#gameScreen.local-board-fullscreen .boardpanel{width:min(100%,calc(100dvh - 175px + 30vw))!important;max-width:640px!important;margin:0 auto!important;padding:4px!important}
-#gameScreen.local-board-fullscreen .boardrow{width:100%!important}
-#gameScreen.local-board-fullscreen .local-player-bar{min-height:43px!important}
-@media(orientation:landscape){#gameScreen.local-board-fullscreen .boardpanel{max-width:min(80dvh,680px)!important}}
-
 #gameScreen .local-rotation-toggle{border:1px solid #7a9fc3;background:#17324c;color:#eef6ff;border-radius:9px;padding:7px 9px;font-size:12px;font-weight:750;white-space:nowrap}#gameScreen .local-rotation-toggle[aria-pressed="false"]{background:#263341;color:#b9c5d1;border-color:#516478}#gameScreen .local-rotation-toggle[hidden]{display:none!important}#gameScreen .local-fullscreen-toggle[hidden]{display:none!important}
 
 /* ZIP-inspired additive accessibility and small-screen UI polish (2026-11-02). */
@@ -1100,4 +1088,91 @@ body[data-piece-skin="mellow"] :is(.piece-img,.review-piece,.simultan-piece){fil
   overflow-wrap:anywhere;
   white-space:normal;
   overflow-anchor:none!important;
+}
+
+/* Board-only view: keep live board nodes mounted, including focus and move handlers. */
+.local-fullscreen-toggle{border:1px solid #7a9fc3;background:#1b3854;color:#f4f8ff;border-radius:12px;padding:8px 12px;font-weight:750;white-space:nowrap;min-height:44px}
+.local-fullscreen-toggle[hidden]{display:none!important}
+:is(#rectPreview .rect-preview-header,#simultanPanel .review-top){flex-wrap:wrap}
+body.nova-board-only-open{overflow:hidden!important;overscroll-behavior:none}
+:is(#gameScreen,#rectPreview,#simultanPanel,#novaOnlineScreen).nova-board-only{
+ --board-safe-top:env(safe-area-inset-top,0px);
+ --board-safe-bottom:env(safe-area-inset-bottom,0px);
+ --board-safe-side:max(env(safe-area-inset-left,0px),env(safe-area-inset-right,0px));
+ --board-view-height:calc(100dvh - 60px - var(--board-safe-top) - var(--board-safe-bottom));
+ --board-view-width:calc(100dvw - 8px - 2*var(--board-safe-side));
+ --board-view-size:min(var(--board-view-height),var(--board-view-width));
+ display:grid!important;place-items:center!important;position:fixed!important;inset:0!important;
+ width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;
+ z-index:90!important;overflow:hidden!important;background:#071321!important;
+ box-sizing:border-box!important;margin:0!important;padding:calc(52px + var(--board-safe-top)) calc(4px + var(--board-safe-side)) calc(8px + var(--board-safe-bottom))!important;
+ border:0!important;border-radius:0!important;box-shadow:none!important;
+}
+:is(#gameScreen,#rectPreview,#simultanPanel,#novaOnlineScreen).nova-board-only[hidden]{display:none!important}
+#gameScreen.nova-board-only>:not(.game,.nova-fullscreen-exit),
+#gameScreen.nova-board-only .game>:not(.boardpanel),
+#gameScreen.nova-board-only .boardpanel>:not(.boardrow),
+#gameScreen.nova-board-only .boardrow>:not(#board),
+#novaOnlineScreen.nova-board-only>:not(#novaOnlineRoom,#novaOnlinePromotion,.nova-fullscreen-exit),
+#novaOnlineScreen.nova-board-only #novaOnlineRoom>:not(#novaOnlineBoardWrap),
+#novaOnlineScreen.nova-board-only #novaOnlineBoardWrap>:not(#novaOnlineBoard),
+#rectPreview.nova-board-only>:not(#rectPreviewBoard,.nova-fullscreen-exit),
+#simultanPanel.nova-board-only>:not(#simultanBoard,#simultanPromotionDialog,.nova-fullscreen-exit){display:none!important}
+#gameScreen.nova-board-only :is(.game,.boardpanel,.boardrow){
+ position:static!important;width:var(--board-view-size)!important;max-width:none!important;min-width:0!important;
+ height:auto!important;margin:0!important;padding:0!important;border:0!important;
+ background:none!important;box-shadow:none!important;gap:0!important
+}
+#gameScreen.nova-board-only .game,#gameScreen.nova-board-only .boardpanel{display:block!important}
+#gameScreen.nova-board-only .boardrow{display:grid!important;grid-template-columns:0px minmax(0,1fr)!important}
+#gameScreen.nova-board-only #board{grid-column:2;max-width:none!important;max-height:none!important;margin:0!important;box-sizing:border-box!important}
+#rectPreview.nova-board-only #rectPreviewBoard{
+ width:min(var(--board-view-width),calc(var(--board-view-height)*1.25))!important;
+ max-width:none!important;max-height:none!important;margin:0!important;
+}
+#novaOnlineScreen.nova-board-only :is(#novaOnlineRoom,#novaOnlineBoardWrap){
+ width:var(--board-view-size)!important;height:auto!important;max-width:none!important;margin:0!important;padding:0!important;border:0!important;background:none!important
+}
+#novaOnlineScreen.nova-board-only #novaOnlineBoard,
+#simultanPanel.nova-board-only #simultanBoard{
+ width:var(--board-view-size)!important;height:auto!important;max-width:none!important;max-height:none!important;
+ margin:0!important;box-sizing:border-box!important
+}
+.nova-board-only .nova-fullscreen-exit{
+ position:absolute!important;top:calc(4px + var(--board-safe-top,env(safe-area-inset-top,0px)));right:calc(4px + env(safe-area-inset-right,0px));width:44px;min-width:44px;min-height:44px;padding:0!important;
+ z-index:1;display:grid;place-items:center;border:1px solid #7a9fc3;border-radius:10px;
+ background:#12283c;color:#fff;font-size:27px;line-height:1
+}
+body.nova-board-only-open .modal-overlay:not([hidden]){z-index:100!important}
+@media(orientation:landscape) and (min-aspect-ratio: 4/3){
+ :is(#gameScreen,#rectPreview,#simultanPanel,#novaOnlineScreen).nova-board-only{
+  --board-view-height:calc(100dvh - 8px - var(--board-safe-top) - var(--board-safe-bottom));
+  --board-view-width:calc(100dvw - 96px - 2*var(--board-safe-side));
+  padding:calc(4px + var(--board-safe-top)) calc(48px + var(--board-safe-side)) calc(4px + var(--board-safe-bottom))!important
+ }
+}
+.nova-generic-fs.nova-board-only{
+ --nova-fs-v-gutter:calc(60px + env(safe-area-inset-top,0px) + env(safe-area-inset-bottom,0px));
+ --nova-fs-h-gutter:calc(8px + env(safe-area-inset-left,0px) + env(safe-area-inset-right,0px));
+ position:fixed!important;inset:0!important;z-index:90!important;display:grid!important;place-items:center!important;
+ width:100%!important;height:100dvh!important;max-width:none!important;margin:0!important;padding:calc(52px + env(safe-area-inset-top,0px)) env(safe-area-inset-right,0px) calc(8px + env(safe-area-inset-bottom,0px)) env(safe-area-inset-left,0px)!important;box-sizing:border-box!important;overflow:hidden!important;
+ background:#081a2b!important;
+}
+.nova-generic-fs[hidden]{display:none!important}
+.nova-generic-fs.nova-board-only>:not(.nova-generic-fs-path,.nova-generic-fs-stage,.nova-fullscreen-exit,.nova-generic-fs-dialog),
+.nova-generic-fs .nova-generic-fs-path>:not(.nova-generic-fs-path,.nova-generic-fs-stage,.nova-fullscreen-exit,.nova-generic-fs-dialog){display:none!important}
+.nova-generic-fs .nova-generic-fs-path{display:grid!important;place-items:center!important;max-width:none!important;width:100%!important;margin:0!important;padding:0!important}
+.nova-generic-fs .nova-generic-fs-stage{max-width:none!important;margin:0!important;box-sizing:border-box!important}
+.nova-generic-fs .nova-generic-fs-board{
+ --nova-fs-cell:min(calc((100dvw - var(--nova-fs-h-gutter))/var(--nova-fs-cols)),calc((100dvh - var(--nova-fs-v-gutter) - var(--nova-fs-reserve))/var(--nova-fs-rows)));
+ width:calc(var(--nova-fs-cell)*var(--nova-fs-cols))!important;height:calc(var(--nova-fs-cell)*var(--nova-fs-rows))!important;
+ max-width:none!important;max-height:none!important;margin-inline:auto!important;box-sizing:border-box!important;
+}
+
+@media(orientation:landscape) and (min-aspect-ratio:4/3){
+ .nova-generic-fs.nova-board-only{
+  --nova-fs-h-gutter:calc(96px + env(safe-area-inset-left,0px) + env(safe-area-inset-right,0px));
+  --nova-fs-v-gutter:calc(8px + env(safe-area-inset-top,0px) + env(safe-area-inset-bottom,0px));
+  padding:calc(4px + env(safe-area-inset-top,0px)) calc(48px + env(safe-area-inset-right,0px)) calc(4px + env(safe-area-inset-bottom,0px)) calc(48px + env(safe-area-inset-left,0px))!important;
+ }
 }

@@ -8,8 +8,8 @@ const config=fs.readFileSync("app/src/main/assets/variant-config.js","utf8");
 const bridge=fs.readFileSync("app/src/main/assets/stockfish-bridge.js","utf8");
 assert.match(html,/<option value="atomic">Atomschach \(lokal, 2 Spieler\)<\/option>/,"Atomschach must be selectable");
 assert.match(navigation,/variantVsBotEl\.disabled=true/,"Unsupported variant bot checkbox must be disabled");
-assert.match(chess,/\["standard","hill","threecheck","fivecheck","hoppelpoppel","torpedo","berolina","nocastling","antichess","atomic"\]\.includes\(d\.variantMode\)/,"Atomic save restore must be allowed");
-assert.match(chess,/\["standard","hill","threecheck","fivecheck","hoppelpoppel","torpedo","berolina","nocastling","antichess","atomic"\]\.includes\(v\)/,"Atomic mode setter must be allowed");
+assert.match(chess,/\["standard","hill","threecheck","fivecheck","hoppelpoppel","torpedo","berolina","nocastling","antichess","atomic","horde","racingkings","chess960"\]\.includes\(d\.variantMode\)/,"Atomic save restore must be allowed");
+assert.match(chess,/\["standard","hill","threecheck","fivecheck","hoppelpoppel","torpedo","berolina","nocastling","antichess","atomic","horde","racingkings","chess960"\]\.includes\(v\)/,"Atomic mode setter must be allowed");
 assert.match(chess,/if\(variantMode==="atomic"\)\{const outcome=status\(\)/,"Finished atomic game must restore its result");
 assert.match(bridge,/SchachNovaVariants\?\.\[variantMode\]\?\.bot===false/,"Engine bridge must enforce unsupported variant bots");
 assert.match(bridge,/if\(variantMode!=="standard"\)\{setInfo\("Stockfish-Analyse für diese Variante noch nicht freigegeben"\)/,"Standard Stockfish analysis must reject variants");
@@ -79,7 +79,7 @@ assert.match(navigation,/selectedMode=document\.querySelector\('#novaPlaySection
 assert.match(navigation,/variantMode=mode==='variants'\?document\.getElementById\('variantSelect'\)\.value:'standard'/,"Selected variant must be applied before new game");
 
 assert.match(html,/<option value="nocastling">Schach ohne Rochade/);
-assert.match(chess,/variantMode!=="nocastling"&&f===home/);
+assert.match(chess,/variantMode!=="nocastling"&&variantMode!=="racingkings"&&variantMode!=="chess960"&&f===home/);
 assert.match(config,/nocastling:\{label:"Schach ohne Rochade",uci:null,local:true,bot:false\}/);
 assert.match(navigation,/const botSupported=window\.SchachNovaVariants\?\.\[selectedVariant\]\?\.bot!==false/);
 

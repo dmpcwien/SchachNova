@@ -3,6 +3,8 @@
 window.schachNovaGoBack=function(){
  const visible=id=>{const e=document.getElementById(id);return e&&!e.hidden&&getComputedStyle(e).display!=='none'};
  const click=id=>{const e=document.getElementById(id);if(e){e.click();return true}return false};
+ if(window.SchachNovaLocalFullscreen?.back())return true;
+ if(visible('rectPreview'))return click('rectPreviewClose');
  if(visible('simultanPanel'))return click('simultanClose');
  if(visible('reviewOverview'))return click('overviewClose')||click('reviewBack');
  if(visible('reviewScreen'))return click('reviewBack');

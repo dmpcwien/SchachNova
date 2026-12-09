@@ -133,10 +133,15 @@
  }
  function standardMoves(m,before){
   if(!Array.isArray(m))return [];
+  if(m[3]==="castle960"){
+   const [from,rook]=m,rank=from&112,east=rook>from;
+   return [{from,to:rank+(east?6:2)},{from:rook,to:rank+(east?5:3)}].filter(step=>step.from!==step.to);
+  }
   const spec={from:m[0],to:m[1]};
   if(before?.b){
    const ep=m[3]==="ep"||m[3]==="berolinaEp";
-   if(ep)spec.captureAt=m[1]+16*before.t;
+   if(m[3]==="berolinaEp"&&Number.isInteger(before.epPawn))spec.captureAt=before.epPawn;
+   else if(ep)spec.captureAt=m[1]+16*before.t;
    else if(before.b[m[1]]!==".")spec.captureAt=m[1];
   }
   const result=[spec];

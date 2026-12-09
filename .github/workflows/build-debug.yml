@@ -67,6 +67,8 @@ jobs:
           node --check app/src/main/assets/game-archive.js
           node --check app/src/main/assets/live-coach.js
           node --check app/src/main/assets/training.js
+      - name: Bundle advanced variant rules
+        run: bash scripts/install-advanced-variants.sh
       - name: Run full chess regression suite
         run: bash scripts/run-tests.sh
       - name: Build debug APK

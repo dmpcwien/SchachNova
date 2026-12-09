@@ -11,6 +11,9 @@ import android.os.BatteryManager
 import android.os.Process
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import android.view.View
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.widget.Toast
 import android.os.SystemClock
 import android.webkit.JavascriptInterface
@@ -79,6 +82,30 @@ class MainActivity : Activity() {
                 } catch (e: Exception) {
                     Toast.makeText(this@MainActivity, "Dateiauswahl nicht möglich", Toast.LENGTH_LONG).show()
                 }
+            }
+        }
+    }
+
+    inner class BoardView {
+        @JavascriptInterface
+        fun setImmersive(enabled: Boolean) = runOnUiThread {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                window.insetsController?.let { controller ->
+                    if (enabled) {
+                        controller.systemBarsBehavior =
+                            WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                        controller.hide(WindowInsets.Type.systemBars())
+                    } else {
+                        controller.show(WindowInsets.Type.systemBars())
+                    }
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                window.decorView.systemUiVisibility = if (enabled) {
+                    View.SYSTEM_UI_FLAG_FULLSCREEN or
+                        View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                        View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                } else 0
             }
         }
     }
@@ -152,6 +179,7 @@ class MainActivity : Activity() {
         view.addJavascriptInterface(Haptics(), "AndroidHaptics")
         view.addJavascriptInterface(Files(), "AndroidFiles")
         view.addJavascriptInterface(Performance(), "AndroidPerf")
+        view.addJavascriptInterface(BoardView(), "AndroidBoardView")
         view.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 // Keep the privileged JS bridge strictly inside bundled app assets.

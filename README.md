@@ -2,6 +2,10 @@
 
 Neue Android-Schach-App, unabhängig vom bisherigen Schachprojekt.
 
+## SchachNova 1.1.0
+
+[Lokale Varianten, Brett-Vollbild und Online-Einladungen](docs/schachnova-1.1.md)
+
 ## Entwicklungsplan
 1. Klassisches Offline-Schach mit legalen Zügen, Uhr und Spielende.
 2. Computergegner, Coach und Partieanalyse.
