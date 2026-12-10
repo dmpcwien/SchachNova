@@ -6,6 +6,7 @@ import { compileFunction } from 'node:vm';
 import { Chess } from 'chess.js';
 import format from '../app/src/main/assets/online-board-format.js';
 import duck from '../app/src/main/assets/online-duck-format.js';
+import bughouse from '../app/src/main/assets/bughouse-rules.js';
 
 const LEGACY_FAIRY = Object.freeze({
   chess960: 'chess',
@@ -112,6 +113,7 @@ function loadFairy() {
 }
 
 const fairy = await loadFairy();
+export const createTandemMatch = positions => new bughouse.Match(fairy, { ...positions, strictHypotheticalDrops: true });
 const win = (status, winner, reason) => ({ status, winner, reason });
 const draw = reason => ({ status: 'draw', winner: null, reason });
 const toUci = move => move.from + move.to + (move.promotion ?? '');

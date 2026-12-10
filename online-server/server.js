@@ -1,6 +1,8 @@
 import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
+import { performance } from 'node:perf_hooks';
 import { serveBrowserAsset } from './browser-static.js';
+import { makeTandem } from './tandem.js';
 import { pathToFileURL } from 'node:url';
 import * as rules from './rules.js';
 import format from '../app/src/main/assets/online-board-format.js';
@@ -24,6 +26,7 @@ export function makeServer({
   maxConnections = 1_100,
   heartbeatMs = 25_000,
   now = Date.now,
+  tandemOptions = {},
 } = {}) {
   const rooms = new Map();
   const server = createServer({
@@ -40,8 +43,12 @@ export function makeServer({
     }
   });
   const wss = new WebSocketServer({ noServer: true, maxPayload: 2048, perMessageDeflate: false });
+  const tandemNow = now === Date.now ? () => Math.floor(performance.timeOrigin + performance.now()) : now;
+  const tandem = makeTandem({ now: tandemNow, roomTtlMs, heartbeatMs,
+    maxRooms: Math.min(maxRooms, 100), maxConnections: Math.min(maxConnections, 420), ...tandemOptions });
   server.on('upgrade', (req, socket, head) => {
     socket.on('error', () => socket.destroy());
+    if (req.method === 'GET' && req.url === '/tandem') return tandem.upgrade(req, socket, head);
     if (req.method !== 'GET' || req.url !== '/game' || wss.clients.size >= maxConnections) {
       socket.destroy();
       return;
@@ -281,6 +288,7 @@ export function makeServer({
   }, heartbeatMs).unref();
 
   function close() {
+    tandem.close();
     clearInterval(heartbeat);
     for (const ws of wss.clients) {
       ws.room = null;

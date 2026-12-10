@@ -44,6 +44,18 @@ function verifyBotMount() {
       if (event.key === "Escape" && !dialog.open && !screen.hidden && closeFull()) event.preventDefault();
     });
   }
+  if (window.SchachNovaBughouseBot && window.SchachNovaBughouse?.open) {
+    const option = document.createElement("option");
+    option.value="bughouse";
+    option.textContent="Tandemschach · Bughouse";
+    select.append(option);
+    select.addEventListener("change", () => { if (select.value === "bughouse") button.disabled = false; });
+    button.addEventListener("click", event => {
+      if (select.value !== "bughouse") return;
+      event.stopImmediatePropagation();
+      void window.SchachNovaBughouse.open({ vsBot: true });
+    }, true);
+  }
   const mounted = [...select.options].some(option => option.value && !option.disabled);
   if (!mounted) notice.textContent = "Das Bot-Spiel konnte nicht geladen werden. Lade die Seite neu oder gehe zurück zum Online-Spiel.";
   else {

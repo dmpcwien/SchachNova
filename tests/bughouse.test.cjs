@@ -116,6 +116,17 @@ if (!file) {
     assert.equal(game.state.end, null);
   });
 
+  test("strict timed rule considers hypothetically blockable check even without material to deliver", t => {
+    const positions = { A: "7k/8/8/8/8/8/7r/K6r[] w - - 0 1", B: "7k/8/8/8/8/8/8/K7[] w - - 0 1" };
+    const game = fixture(t, { ...positions, strictHypotheticalDrops: true });
+    assert.equal(game.state.boards.A.check, true);
+    assert.deepEqual(game.state.boards.A.legalMoves, []);
+    assert.equal(game.state.boards.A.waiting, true);
+    assert.equal(game.state.end, null);
+    const untimed = fixture(t, positions);
+    assert.deepEqual(untimed.state.end, { board: "A", team: 2, reason: "checkmate" });
+  });
+
   test("legal drop mate terminates both boards", t => {
     const game = fixture(t, { A: "7k/5K2/8/8/8/8/8/8[Q] w - - 0 1" });
     go(game, "A", "Q@g7");

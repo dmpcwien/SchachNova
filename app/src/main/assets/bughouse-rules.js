@@ -61,9 +61,11 @@
     #transfer = null;
     #moves = 0;
     #disposed = false;
+    #strictHypotheticalDrops;
 
-    constructor(engine, { A = START, B = START } = {}) {
+    constructor(engine, { A = START, B = START, strictHypotheticalDrops = false } = {}) {
       this.#engine = engine;
+      this.#strictHypotheticalDrops = strictHypotheticalDrops === true;
       const boardA = new engine.Board("bughouse", A);
       let boardB;
       try { boardB = new engine.Board("bughouse", B); }
@@ -72,11 +74,13 @@
       this.#checkEnd();
     }
 
-    #canWait(board, fen, turn, partner) {
+    #canWait(fen, turn, partner, inCheck) {
       // Only a future legal drop can save this side. Consider pieces of its color
       // still present on the other board (including ones the opponent could drop).
       const boardState = parseFen(partner.fen(true));
-      const available = new Set(Object.keys(boardState.pockets[turn]));
+      // With a real clock, the timed rule asks whether any hypothetical drop
+      // can block check, independent of currently transferable board material.
+      const available = new Set(this.#strictHypotheticalDrops && inCheck ? TYPES : Object.keys(boardState.pockets[turn]));
       Object.values(boardState.cells).forEach(piece => {
         if (piece.color === turn && piece.type !== "K") available.add(piece.promoted ? "P" : piece.type);
       });
@@ -93,13 +97,14 @@
       const fen = board.fen(true);
       const parsed = parseFen(fen);
       const moves = movesOf(board);
+      const check = board.isCheck();
       return {
         ...parsed,
         fen,
         legalMoves: moves,
-        check: board.isCheck(),
+        check,
         waiting: !moves.length && !this.#end &&
-          this.#canWait(board, fen, parsed.turn, this.#boards[otherBoard(id)]),
+          this.#canWait(fen, parsed.turn, this.#boards[otherBoard(id)], check),
         lastMove: this.#last[id],
       };
     }
