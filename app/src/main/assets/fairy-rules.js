@@ -9,12 +9,19 @@
   else root.SchachNovaFairyRules = api;
 })(typeof globalThis === "object" ? globalThis : this, function () {
   const SOURCE = "https://github.com/fairy-stockfish/Fairy-Stockfish/blob/43b66c8abfebfcab893a3a4c349aa790d18df148/src/variant.cpp";
-  const variant = (engine, label, width = 8, height = width, options = {}) => Object.freeze({
-    engine, label, width, height, reserves: false, notation: "uci", online: true, bot: true,
-    source: SOURCE, ...options
+  // Only these orthodox-art/8x8 modes have a matching online board protocol.
+  // Local rule coverage is broader than product support for a game mode.
+  const onlineReady = new Set([
+    "standard", "chess960", "kingofthehill", "threecheck", "atomic", "crazyhouse",
+    "horde", "racingkings", "hoppelpoppel", "torpedo", "berolina", "nocastling"
+  ]);
+  const installedBot = new Set(["standard", "kingofthehill", "threecheck", "fivecheck", "antichess", "atomic", "torpedo"]);
+  const variant = (engine, label, width = 8, height = width, options = {}) => ({
+    engine, label, width, height, reserves: false, notation: "uci", rulesAvailable: true,
+    botCompatible: true, source: SOURCE, ...options
   });
   const reserves = { reserves: true };
-  const registry = Object.freeze(Object.assign(Object.create(null), {
+  const descriptors = {
     standard: variant("chess", "Klassisch"),
     chess960: variant("chess", "Schach960", 8, 8, { chess960: true }),
     kingofthehill: variant("kingofthehill", "King of the Hill"),
@@ -65,7 +72,21 @@
       ...reserves, description: "Shogi-Variante auf 8×8. Geschlagene Figuren gehen in die Hand und können eingesetzt werden. In den letzten drei Reihen gilt die Beförderungszone.",
       pieceSet: "shogi"
     })
-  }));
+  };
+  const registry = Object.freeze(Object.assign(Object.create(null), Object.fromEntries(
+    Object.entries(descriptors).map(([id, descriptor]) => [id, Object.freeze({
+      ...descriptor, bot: installedBot.has(id), online: onlineReady.has(id)
+    })])
+  )));
+  const ONLINE_VARIANT_REGISTRY = Object.freeze(Object.assign(Object.create(null), Object.fromEntries(
+    Object.entries(registry).filter(([, descriptor]) => descriptor.online).map(([id, descriptor]) => [id, Object.freeze({
+      ...descriptor, symbols: "PNBRQK", kings: id === "horde" ? "black-only" : id === "atomic" ? "atomic" : "both"
+    })])
+  )));
+  const unavailable = Object.freeze({
+    bughouse: Object.freeze({ online: false, bot: false, requires: "four_seats_two_boards" }),
+    duck: Object.freeze({ online: false, requires: "compound_move_ui" })
+  });
   function resolve(id) {
     if (typeof id !== "string") return null;
     const canonical = id === "hill" ? "kingofthehill" : id;
@@ -197,5 +218,5 @@
     });
   }
 
-  return Object.freeze({ registry, resolve, chess960Fen, parseFen, moveInfo, create });
+  return Object.freeze({ registry, ONLINE_VARIANT_REGISTRY, unavailable, resolve, chess960Fen, parseFen, moveInfo, create });
 });
