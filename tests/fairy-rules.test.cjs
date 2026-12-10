@@ -21,12 +21,12 @@ function run() {
   assert.equal(rules.resolve("bughouse"), null);
   assert.equal(rules.registry.duck.online, false);
   assert.equal(rules.unavailable.bughouse.bot, false);
-  assert.equal(Object.keys(rules.ONLINE_VARIANT_REGISTRY).length, 12);
+  assert.equal(Object.keys(rules.ONLINE_VARIANT_REGISTRY).length, 14);
   for (const id of ["hoppelpoppel", "torpedo", "berolina", "nocastling"]) {
     const { width, height, symbols, kings } = rules.ONLINE_VARIANT_REGISTRY[id];
     assert.deepEqual({width,height,symbols,kings}, {width:8,height:8,symbols:"PNBRQK",kings:"both"});
   }
-  for (const id of ["antichess", "placement", "fivecheck", "grand", "duck", "shako"]) {
+  for (const id of ["placement", "grand", "duck", "shako"]) {
     assert.equal(rules.ONLINE_VARIANT_REGISTRY[id], undefined);
   }
   assert.equal(new Set(Array.from({ length: 960 }, (_, i) => rules.chess960Fen(i))).size, 960);

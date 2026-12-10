@@ -126,6 +126,41 @@ try:
    assert not errors, errors
    print('PASS: shared expanded variant catalog, Berolina dual-coordinate en passant FEN, browser resume.')
 
+  if os.environ.get("CHESS_TEST_EXPANDED"):
+   for mode,label in [('antichess','Räuberschach'),('fivecheck','Fünf-Schach')]:
+    phone.locator('#novaOnlineNew').click()
+    expect(phone.locator('#onlineVariant option')).to_have_count(14)
+    phone.locator('#onlineVariant').select_option(mode)
+    phone.locator('#novaOnlineColor').select_option('white')
+    phone.locator('#novaOnlineCreate').click()
+    expect(phone.locator('#novaOnlineStatus')).to_contain_text('Warte auf deinen Mitspieler')
+    new_code=phone.locator('#novaOnlineCode').input_value()
+    desktop.goto(base+'/play#'+new_code,wait_until='domcontentloaded',timeout=45000)
+    expect(desktop.locator('#novaOnlineJoinCode')).to_have_value(new_code)
+    desktop.locator('#novaOnlineJoin').click()
+    expect(desktop.locator('#novaOnlineSide')).to_contain_text(label)
+    play(phone,'e2','e4')
+    expect(square(desktop,'e4')).to_have_attribute('data-piece','P')
+    if mode=='antichess':
+     play(desktop,'d7','d5')
+     expect(square(phone,'d5')).to_have_attribute('data-piece','p')
+     play(phone,'g1','f3')
+     expect(square(phone,'g1')).to_have_attribute('data-piece','N')
+     expect(square(phone,'f3')).to_have_attribute('data-piece','.')
+     play(phone,'e4','d5')
+     expect(square(desktop,'d5')).to_have_attribute('data-piece','P')
+    else:
+     expect(desktop.locator('#novaOnlineSide')).to_contain_text('Weiß 5, Schwarz 5')
+     play(desktop,'f7','f6')
+     expect(square(phone,'f6')).to_have_attribute('data-piece','p')
+     play(phone,'d1','h5')
+     expect(desktop.locator('#novaOnlineSide')).to_contain_text('Weiß 4, Schwarz 5')
+    desktop.locator('#novaOnlineResign').click()
+    desktop.locator('#novaOnlineConfirmResign').click()
+    expect(phone.locator('#novaOnlineStatus')).to_contain_text('Du gewinnst')
+   assert not errors, errors
+   print('PASS: live catalog, Antichess forced capture, Five-Check countdown on both clients.')
+
 finally:
  static.shutdown()
  if server:

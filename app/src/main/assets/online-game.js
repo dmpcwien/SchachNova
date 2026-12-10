@@ -213,7 +213,8 @@
   else if(s.status==="draw")status("Remis.");
   else if(s.status==="cancelled")status("Einladung verworfen.");
   else{
-   const reasons={third_check:"durch das dritte Schach",hill_reached:"mit dem König im Zentrum",
+   const reasons={third_check:"durch das dritte Schach",fifth_check:"durch das fünfte Schach",
+    no_pieces:"ohne eigene Figuren",no_legal_moves:"ohne weiteren legalen Zug",hill_reached:"mit dem König im Zentrum",
     king_exploded:"durch Explosion des Königs",horde_eliminated:"durch Ausschalten der Horde",
     finish_reached:"durch Erreichen der Ziellinie"};
    const reason=s.status==="checkmate"?"durch Schachmatt":s.status==="resigned"?"durch Aufgabe":reasons[s.reason]||"nach der Variantenregel";

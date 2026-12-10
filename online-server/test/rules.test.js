@@ -114,3 +114,32 @@ test('seeded playouts only emit transport-compatible moves and valid endings', (
     }
   }
 });
+
+test('Five-Check countdown ends on the fifth check, not the fourth', t => {
+  const close = setup(t, 'fivecheck', '4k3/8/8/8/8/8/3R4/K7 w - - 2+5 0 1');
+  assert.deepEqual(close.meta().checksRemaining, { white:2, black:5 });
+  assert.equal(close.play('d2e2'), true);
+  assert.deepEqual(close.meta().checksRemaining, { white:1, black:5 });
+  assert.equal(close.outcome(), null);
+  const win = setup(t, 'fivecheck', '4k3/8/8/8/8/8/3R4/K7 w - - 1+5 0 1');
+  assert.equal(win.play('d2e2'), true);
+  assert.deepEqual(win.meta().checksRemaining, { white:0, black:5 });
+  assert.deepEqual(win.outcome(), { status:'variant_win', winner:'white', reason:'fifth_check' });
+});
+
+test('Antichess forces captures, permits king promotion, and rewards shedding pieces or having no move', t => {
+  const forced = setup(t, 'antichess', '7p/8/8/8/8/1r6/1P6/8 b - - 0 1');
+  assert.deepEqual(forced.moves(), ['b3b2']);
+  assert.equal(forced.play('h8h7'), false);
+  assert.equal(forced.play('b3b2'), true);
+  assert.deepEqual(forced.outcome(), {status:'variant_win',winner:'white',reason:'no_pieces'});
+  const promote = setup(t, 'antichess', '8/P6p/8/8/8/8/8/K6k w - - 0 1');
+  for(const kind of 'kqrbn') assert.ok(promote.moves().includes('a7a8'+kind));
+  assert.equal(promote.play('a7a8k'), true);
+  assert.match(promote.fen(), /^K~7\//);
+  assert.equal(promote.outcome(), null);
+  const standard = setup(t, 'standard', '8/P6p/8/8/8/8/8/K6k w - - 0 1');
+  assert.equal(standard.play('a7a8k'), false);
+  const stuck = setup(t, 'antichess', '8/p7/P7/8/8/8/8/8 w - - 0 1');
+  assert.deepEqual(stuck.outcome(), {status:'variant_win',winner:'white',reason:'no_legal_moves'});
+});

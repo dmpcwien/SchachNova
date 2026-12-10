@@ -21,7 +21,7 @@ export function roomCatalog(ids, registry = {}) {
     // Rule modules can explicitly certify the orthogonal frontend contract:
     // conventional chess pieces and simple move/drop UCI on an 8x8 board.
     if (!builtin && (item.online !== true || item.notation !== 'uci' ||
-        item.symbols !== 'PNBRQK' || !['both','horde','atomic'].includes(item.kings))) continue;
+        item.symbols !== 'PNBRQK' || !['both','horde','atomic','nonroyal','fivecheck'].includes(item.kings))) continue;
     variants.push({
       id, label:item.label, width:8, height:8, notation:'uci', symbols:'PNBRQK',
       reserves:item.reserves === true, castling960:item.castling960 === true,

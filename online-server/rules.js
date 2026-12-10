@@ -39,7 +39,7 @@ export const ONLINE_VARIANTS = Object.freeze(['standard', ...Object.keys(FAIRY)]
 const choices = new Set(ONLINE_VARIANTS);
 export const supportsVariant = value => choices.has(value);
 export const validUci = value => typeof value === 'string' &&
-  /^(?:[a-h][1-8][a-h][1-8][qrbn]?|[PNBRQ]@[a-h][1-8])$/.test(value);
+  /^(?:[a-h][1-8][a-h][1-8][qrbnk]?|[PNBRQ]@[a-h][1-8])$/.test(value);
 export const colorName = value => value === 'w' || value === true ? 'white' : 'black';
 
 const files = 'abcdefgh';
@@ -126,9 +126,9 @@ function reserveFromFen(fen) {
   return result;
 }
 
-function checkCountsFromFen(fen) {
-  const value = /\s([0-3])\+([0-3])\s/.exec(fen);
-  if (!value) throw Error('Missing Three-check count in engine FEN');
+function checkCountsFromFen(fen, goal) {
+  const value = /\s([0-5])\+([0-5])\s/.exec(fen);
+  if (!value || Number(value[1]) > goal || Number(value[2]) > goal) throw Error('Invalid remaining-check count in engine FEN');
   return { white: Number(value[1]), black: Number(value[2]) };
 }
 
@@ -179,7 +179,9 @@ class VariantGame {
   fen() { return this.currentFen; }
   meta() {
     if (this.variant === 'crazyhouse') return { pockets: reserveFromFen(this.currentFen) };
-    if (this.variant === 'threecheck') return { checksRemaining: checkCountsFromFen(this.currentFen) };
+    if (this.variant === 'threecheck' || this.variant === 'fivecheck') {
+      return { checksRemaining: checkCountsFromFen(this.currentFen, this.variant === 'fivecheck' ? 5 : 3) };
+    }
     return {};
   }
   moves() { return this.legal; }
@@ -210,6 +212,10 @@ class VariantGame {
     const opponentKing = winner === 'white' ? 'k' : 'K';
     let reason = null;
     if (this.variant === 'threecheck' && this.meta().checksRemaining[winner] === 0) reason = 'third_check';
+    if (this.variant === 'fivecheck' && this.meta().checksRemaining[winner] === 0) reason = 'fifth_check';
+    if (this.variant === 'antichess') {
+      reason = (winner === 'white' ? /[PNBRQK]/ : /[pnbrqk]/).test(layout) ? 'no_legal_moves' : 'no_pieces';
+    }
     if (this.variant === 'kingofthehill') {
       const ranks = layout.split('/');
       for (const i of [3, 4]) {

@@ -32,6 +32,9 @@ try:
   origin=f"http://127.0.0.1:{srv.server_port}"
   mobile.goto(origin+"/index.html",wait_until="domcontentloaded")
   pc.goto(args.pc_url or origin+"/play/bot",wait_until="domcontentloaded")
+  if args.pc_url:
+   expect(pc.locator("#homeNotice")).to_have_text("Wähle eine Variante, um gegen den Bot zu spielen.")
+   expect(pc.locator("#launchGame")).to_be_disabled()
   def launch(page,variant,mobile):
    if mobile:
     page.locator('#novaPlaySection [data-mode="variants"]').evaluate("(el)=>el.click()")

@@ -21,7 +21,7 @@
   if(m?.type!=="catalog"||m.version!==1||!Array.isArray(m.variants)||!m.variants.length||m.variants.length>96)return false;
   const entries=m.variants.filter(v=>v&&typeof v.id==="string"&&/^[a-z][a-z0-9-]{0,29}$/.test(v.id)&&
    typeof v.label==="string"&&v.label.trim()&&v.label.length<=56&&v.width===8&&v.height===8&&
-   v.symbols==="PNBRQK"&&v.notation==="uci"&&["both","horde","atomic"].includes(v.kings)&&
+   v.symbols==="PNBRQK"&&v.notation==="uci"&&["both","horde","atomic","nonroyal","fivecheck"].includes(v.kings)&&
    (v.ep===undefined||["square","berolina"].includes(v.ep))&&typeof v.reserves==="boolean"&&typeof v.castling960==="boolean"&&typeof v.checks==="boolean");
   if(!entries.some(v=>v.id==="standard")||new Set(entries.map(v=>v.id)).size!==entries.length)return false;
   descriptors=Object.freeze(Object.fromEntries(entries.map(v=>[v.id,Object.freeze({
@@ -58,6 +58,7 @@
  const validToken=s=>typeof s==="string"&&/^[a-zA-Z0-9_-]{24,128}$/.test(s);
  const validVariant=s=>typeof s==="string"&&Object.hasOwn(variants,s);
  const validMove=(s,variant)=>typeof s==="string"&&(/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(s)||
+  (descriptors[variant]?.kings==="nonroyal"&&/^[a-h][1-8][a-h][1-8]k$/.test(s))||
   (descriptors[variant]?.reserves&&/^[PNBRQ]@[a-h][1-8]$/.test(s)));
  function moveSquares(move){
   return move?.[1]==="@"?[move.slice(0,2),move.slice(2,4)]:[move?.slice(0,2),move?.slice(2,4)];
@@ -81,24 +82,28 @@
   const cfg=Object.hasOwn(descriptors,variant)?descriptors[variant]:null;if(!cfg)return null;
   const [board,turn,castle,ep,...tail]=fen.split(" ");
   if(!/^[wb]$/.test(turn)||!(cfg.castling960?/^(?:-|[A-Ha-hKQkq]{1,4})$/:/^(?:-|K?Q?k?q?)$/).test(castle)||!(cfg.ep==="berolina"?/^(?:-|[a-h][1-8](?:[a-h][1-8])?)$/:/^(?:-|[a-h][1-8])$/).test(ep))return null;
+  const goal=cfg.kings==="fivecheck"?5:3;
+  const counterPattern=new RegExp("^\\+?[0-"+goal+"]\\+[0-"+goal+"]$");
   const counters=cfg.checks&&tail.length===3&&
-   (/^[0-3]\+[0-3]$/.test(tail[0])?tail.shift():/^\+[0-3]\+[0-3]$/.test(tail.at(-1))?tail.pop():null);
+   (!tail[0].startsWith("+")&&counterPattern.test(tail[0])?tail.shift():
+    tail.at(-1).startsWith("+")&&counterPattern.test(tail.at(-1))?tail.pop():null);
   if(tail.length!==2||!tail.every(x=>/^\d+$/.test(x)))return null;
   const fields=/^([A-Za-z0-9/~]+)(?:\[([PNBRQpnbrq]{0,64})\])?$/.exec(board);
-  if(!fields||(!cfg.reserves&&(fields[2]!==undefined||fields[1].includes("~"))))return null;
+  if(!fields||(!cfg.reserves&&fields[2]!==undefined)||(!cfg.reserves&&cfg.kings!=="nonroyal"&&fields[1].includes("~")))return null;
   const ranks=fields[1].split("/");if(ranks.length!==8)return null;
   const out=[];
   for(const rank of ranks){
-   if(!/^(?:[1-8pnbrqkPNBRQK]|[nbrqNBRQ]~)+$/.test(rank))return null;
+   if(!/^(?:[1-8pnbrqkPNBRQK]|[nbrqkNBRQK]~)+$/.test(rank)||
+      (cfg.kings!=="nonroyal"&&/[kK]~/.test(rank)))return null;
    // A tilde marks a promoted piece, not an additional square.
    const expanded=rank.replace(/~/g,"").replace(/[1-8]/g,x=>".".repeat(Number(x)));
    if(expanded.length!==8)return null;
    out.push(...expanded);
   }
   const whiteKings=out.filter(x=>x==="K").length,blackKings=out.filter(x=>x==="k").length;
-  const kingsValid=cfg.kings==="horde"?whiteKings===0&&blackKings===1:
+  const kingsValid=cfg.kings==="nonroyal"||(cfg.kings==="horde"?whiteKings===0&&blackKings===1:
    cfg.kings==="atomic"&&!["waiting","playing"].includes(status)?
-    whiteKings<=1&&blackKings<=1&&whiteKings+blackKings>=1:whiteKings===1&&blackKings===1;
+    whiteKings<=1&&blackKings<=1&&whiteKings+blackKings>=1:whiteKings===1&&blackKings===1);
   if(!kingsValid)return null;
   const pockets={white:{},black:{}};
   for(const letter of fields[2]||""){
@@ -121,12 +126,12 @@
   }
   return pockets;
  }
- function readChecks(m,counters){
+ function readChecks(m,counters,goal){
   const n=counters?.match(/\d/g)?.map(Number);
-  const fallback=n?{white:counters[0]==="+"?3-n[0]:n[0],black:counters[0]==="+"?3-n[1]:n[1]}:null;
+  const fallback=n?{white:counters[0]==="+"?goal-n[0]:n[0],black:counters[0]==="+"?goal-n[1]:n[1]}:null;
   if(m===undefined)return fallback;
   if(!m||typeof m!=="object")return null;
-  const {white,black}=m,valid=x=>Number.isInteger(x)&&x>=0&&x<=3;
+  const {white,black}=m,valid=x=>Number.isInteger(x)&&x>=0&&x<=goal;
   return valid(white)&&valid(black)?{white,black}:null;
  }
  let connection=null,room=null,role=null,variant=null,revision=0,connected=false;
@@ -157,7 +162,7 @@
     const cfg=descriptors[variant];
     const pockets=cfg.reserves?readPockets(m.pockets,state.pockets):null;
     if(cfg.reserves&&!pockets)return;
-    const checksRemaining=cfg.checks?readChecks(m.checksRemaining,state.counters):null;
+    const checksRemaining=cfg.checks?readChecks(m.checksRemaining,state.counters,cfg.kings==="fivecheck"?5:3):null;
     if(cfg.checks&&!checksRemaining)return;
     revision=m.revision;
     emit("state",{room,role,variant,revision,board:state.board,moves:m.moves,status:m.status,turn:m.turn,winner:m.winner,
