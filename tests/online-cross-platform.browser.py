@@ -67,6 +67,9 @@ try:
   def square(p, coord):
    return p.locator(f'#novaOnlineBoard [data-square="{coord}"]')
   def play(p, start, end):
+   # The variant title also appears in the waiting room; wait for the
+   # authoritative turn before interacting, not just for a visible board.
+   expect(p.locator('#novaOnlineStatus')).to_have_text('Du bist am Zug.')
    square(p,start).click()
    square(p,end).click()
   play(phone,'e2','e4')
@@ -196,9 +199,9 @@ try:
     else:
      for field,kind in [('c1','A'),('h1','C')]:
       expect(square(phone,field)).to_have_attribute('data-piece',kind)
-      assert square(phone,field).locator('img').evaluate('(img) => img.complete && img.naturalWidth > 0')
+      phone.wait_for_function("(field) => {const img=document.querySelector('#novaOnlineBoard [data-square='+field+'] img');return img && img.complete && img.naturalWidth>0}",arg=field)
       expect(square(desktop,field)).to_have_attribute('data-piece',kind)
-      assert square(desktop,field).locator('img').evaluate('(img) => img.complete && img.naturalWidth > 0')
+      desktop.wait_for_function("(field) => {const img=document.querySelector('#novaOnlineBoard [data-square='+field+'] img');return img && img.complete && img.naturalWidth>0}",arg=field)
      for wf,wt,bf,bt in [('h2','h3','a7','a6'),('g1','h2','b7','b6'),('h1','i3','c7','c6'),('i1','j3','d7','d6')]:
       play(phone,wf,wt)
       expect(square(desktop,wt)).not_to_have_attribute('data-piece','.')
