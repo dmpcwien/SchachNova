@@ -30,8 +30,8 @@ assert.throws(()=>api.move("P@e4"),/Ungültiger Zug/);
 api.disconnect();assert.throws(()=>api.move("e2e4"),/Ungültiger Zug/);
 
 ws=connect();
-api.join(room);assert.deepEqual(ws.sent.at(-1),{type:"join",room,boardFormat:"rect-v1",extendedBoardFormat:"rect-v2",extendedHandFormat:"hand-v1"},"The invite, not an unrelated selector, identifies its variant");
-api.join(room,"chess960");assert.deepEqual(ws.sent.at(-1),{type:"join",room,variant:"chess960",boardFormat:"rect-v1",extendedBoardFormat:"rect-v2",extendedHandFormat:"hand-v1"});
+api.join(room);assert.deepEqual(ws.sent.at(-1),{type:"join",room,boardFormat:"rect-v1",extendedBoardFormat:"rect-v2",extendedHandFormat:"hand-v1",placementFormat:"placement-v1"},"The invite, not an unrelated selector, identifies its variant");
+api.join(room,"chess960");assert.deepEqual(ws.sent.at(-1),{type:"join",room,variant:"chess960",boardFormat:"rect-v1",extendedBoardFormat:"rect-v2",extendedHandFormat:"hand-v1",placementFormat:"placement-v1"});
 api.create("black","chess960");assert.deepEqual(ws.sent.at(-1),{type:"create",variant:"chess960",color:"black"});
 assert.throws(()=>api.create("white","__proto__"),/Unbekannte Schachvariante/);
 joined(ws,"chess960");
@@ -180,3 +180,39 @@ ws.emit({...capaState,revision:11,fen:capaState.fen.replace("[Ac]","[Kc]")});
 assert.equal(events.length,capSeen,"Kings are never reusable in Capahouse");
 assert.equal(api.decodeFen(capaState.fen,"capablanca"),null,"Regular Capablanca does not allow pockets");
 console.log("PASS: expanded hand accepts variant-only compound figures and rejects royal drops");
+
+const placementDescriptor={...standardDescriptor,id:"placement",label:"Aufstellungsschach",notation:"uci-placement",reserves:true};
+ws=connect();
+ws.emit({type:"catalog",version:1,variants:[standardDescriptor,{...placementDescriptor,notation:"uci"}]});
+assert.equal(api.validVariant("placement"),false,"Need explicit wire notation");
+ws=connect();ws.emit({type:"catalog",version:1,variants:[standardDescriptor,placementDescriptor]});
+assert.equal(api.validVariant("placement"),true);
+api.create("white","placement");
+assert.deepEqual(ws.sent.at(-1),{type:"create",variant:"placement",color:"white",placementFormat:"placement-v1"});
+joined(ws,"placement");
+const placementStart={...state,variant:"placement",fen:"8/pppppppp/8/8/8/8/PPPPPPPP/8[KQRRBBNNkqrrbbnn] w - - 0 1",legalMoves:["K@e1","N@a1"]};
+ws.emit(placementStart);
+assert.equal(events.at(-1).setup,true);
+assert.equal(events.at(-1).pockets.white.K,1);
+for(const wrong of [
+ {...placementStart,fen:placementStart.fen.replace("[K","[KK")},
+ {...placementStart,fen:placementStart.fen.replace("[K","[")},
+ {...placementStart,fen:placementStart.fen.replace("8[KQ","K7[KQ")},
+ {...placementStart,fen:placementStart.fen.replace("PPPPPPPP","1PPPPPPP")},
+ {...placementStart,pockets:{white:{K:1},black:{}}},
+ {...placementStart,legalMoves:["K@a8"]},
+ {...placementStart,legalMoves:["e2e4"]},
+ {...placementStart,moves:["N@a1"]},
+]){
+ const n=events.length;ws.emit(wrong);assert.equal(events.length,n,"Incoherent setup cannot change state");
+}
+const setupMoves="R@a1 R@a8 N@b1 N@b8 B@c1 B@c8 Q@d1 Q@d8 K@e1 K@e8 B@f1 B@f8 N@g1 N@g8 R@h1 R@h8".split(" ");
+const afterSetup={...placementStart,fen:fen.replace(" w ","[] w ").replace("0 1","0 9"),moves:setupMoves,revision:16,legalMoves:["e2e4"]};
+ws.emit(afterSetup);
+assert.equal(events.at(-1).setup,false);
+assert.equal(events.at(-1).revision,16);
+const afterCount=events.length;
+ws.emit({...afterSetup,legalMoves:["K@a1"]});
+ws.emit({...afterSetup,moves:[...setupMoves,"K@a1"],revision:17});
+assert.equal(events.length,afterCount);
+console.log("PASS: named placement rules, setup history/hand consistency and rejected late drops.");

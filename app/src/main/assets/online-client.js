@@ -22,7 +22,7 @@
   if(m?.type!=="catalog"||m.version!==1||!Array.isArray(m.variants)||!m.variants.length||m.variants.length>96)return false;
   const entries=m.variants.filter(v=>v&&typeof v.id==="string"&&/^[a-z][a-z0-9-]{0,29}$/.test(v.id)&&
    typeof v.label==="string"&&v.label.trim()&&v.label.length<=56&&format.supportsShape(v)&&
-   (v.id==='duck'?duck&&v.notation==='uci-duck'&&!v.reserves&&!v.castling960&&!v.checks&&v.kings==='atomic':v.notation==='uci')&&
+   (v.id==='duck'?duck&&v.notation==='uci-duck'&&!v.reserves&&!v.castling960&&!v.checks&&v.kings==='atomic':format.placementId(v.id)?v.notation==='uci-placement'&&v.reserves&&!v.castling960&&!v.checks&&v.kings==='both'&&(!v.ep||v.ep==='square'):v.notation==='uci')&&
    (!format.rectangularId(v.id)||(v.reserves===Boolean(format.handPieces(v.id))&&!v.castling960&&!v.checks&&v.kings==="both"&&(!v.ep||v.ep==="square")))&&["both","horde","atomic","nonroyal","fivecheck"].includes(v.kings)&&
    (v.ep===undefined||["square","berolina"].includes(v.ep))&&typeof v.reserves==="boolean"&&typeof v.castling960==="boolean"&&typeof v.checks==="boolean");
   if(!entries.some(v=>v.id==="standard")||new Set(entries.map(v=>v.id)).size!==entries.length)return false;
@@ -80,7 +80,7 @@
   }catch{return null;}
  }
  const rev=x=>Number.isSafeInteger(x)&&x>=0;
- function decodePosition(fen,variant,status){
+ function decodePosition(fen,variant,status,moveCount){
   if(typeof fen!=="string"||fen.length>240)return null;
   const cfg=Object.hasOwn(descriptors,variant)?descriptors[variant]:null;if(!cfg)return null;
   const [board,turn,castle,ep,...tail]=fen.split(" ");
@@ -117,7 +117,8 @@
    out.push(...expanded);
   }
   const whiteKings=out.filter(x=>x==="K").length,blackKings=out.filter(x=>x==="k").length;
-  const kingsValid=cfg.kings==="nonroyal"||(cfg.kings==="horde"?whiteKings===0&&blackKings===1:
+  const placement=format.placementId(variant);
+  const kingsValid=placement?whiteKings<=1&&blackKings<=1:cfg.kings==="nonroyal"||(cfg.kings==="horde"?whiteKings===0&&blackKings===1:
    cfg.kings==="atomic"&&!["waiting","playing"].includes(status)?
     whiteKings<=1&&blackKings<=1&&whiteKings+blackKings>=1:whiteKings===1&&blackKings===1);
   if(!kingsValid)return null;
@@ -126,7 +127,31 @@
    const side=letter===letter.toUpperCase()?"white":"black",piece=letter.toUpperCase();
    pockets[side][piece]=(pockets[side][piece]||0)+1;
   }
-  return {board:out,pockets,turn:turn==="w"?"white":"black",counters:counters||null};
+  const placed=placement?out.slice(0,8).concat(out.slice(-8)):null;
+  const setup=placement&&Object.keys(pockets.white).length+Object.keys(pockets.black).length>0;
+  if(placement){
+   // Exactly one royal king per side across board and setup hand.
+   if(whiteKings+(pockets.white.K||0)!==1||blackKings+(pockets.black.K||0)!==1||fields[2]===undefined)return null;
+   if(setup||moveCount===16){
+    if(ep!=="-"||tail[0]!=="0"||fields[1].includes("~")||
+       out.slice(8,16).join("")!=="pppppppp"||out.slice(48,56).join("")!=="PPPPPPPP"||
+       out.slice(16,48).some(x=>x!=="."))return null;
+    const ranks=[placed.slice(0,8),placed.slice(8)];
+    const reserve="BBKNNQRR";
+    for(const [i,side] of ["black","white"].entries()){
+     const rank=ranks[i], figures=rank.filter(x=>x!==".");
+     if(figures.some(x=>x!==(i===0?x.toLowerCase():x.toUpperCase())))return null;
+     const hand=Object.entries(pockets[side]).flatMap(([piece,n])=>Array(n).fill(piece));
+     if(figures.map(x=>x.toUpperCase()).concat(hand).sort().join("")!==reserve)return null;
+     const bishops=rank.flatMap((x,k)=>x.toUpperCase()==="B"?[k]:[]);
+     if(bishops.length===2&&bishops[0]%2===bishops[1]%2)return null;
+    }
+    const rights=(out[60]==="K"&&out[63]==="R"?"K":"")+(out[60]==="K"&&out[56]==="R"?"Q":"")+
+     (out[4]==="k"&&out[7]==="r"?"k":"")+(out[4]==="k"&&out[0]==="r"?"q":"");
+    if((rights||"-")!==castle)return null;
+   }
+  }
+  return {board:out,pockets,turn:turn==="w"?"white":"black",counters:counters||null,setup};
  }
  function decodeFen(fen,variant="standard",status="playing"){return decodePosition(fen,variant,status)?.board||null;}
  function readPockets(raw,fallback,variant){
@@ -175,10 +200,30 @@
      names.has(m.status)&&colors.has(m.turn)&&(m.winner===null||colors.has(m.winner))&&
      Array.isArray(m.moves)&&m.moves.length<=2000&&m.moves.every(s=>validMove(s,variant))&&Array.isArray(m.legalMoves)&&
      m.legalMoves.length<=(format.extendedHandId(variant)?768:512)&&m.legalMoves.every(s=>validPrimary(s,variant))&&typeof m.online?.white==="boolean"&&typeof m.online?.black==="boolean"){
-    const state=decodePosition(m.fen,variant,m.status);if(!state||state.turn!==m.turn)return;
+    const state=decodePosition(m.fen,variant,m.status,m.moves.length);if(!state||state.turn!==m.turn)return;
     const cfg=descriptors[variant];
     const pockets=cfg.reserves?readPockets(m.pockets,state.pockets,variant):null;
     if(cfg.reserves&&!pockets)return;
+    const placement=format.placementId(variant), setup=placement&&state.setup;
+    if(placement){
+     const n=m.moves.length, boundary=Math.min(n,16);
+     if(setup!==(n<16)||m.legalMoves.some(s=>s.includes("@")!==setup)||
+        m.moves.some((s,i)=>s.includes("@")!==(i<16))||
+        ["white","black"].some(side=>Array.from("NBRQK").some(p=>(pockets[side][p]||0)!==(state.pockets[side][p]||0))))return;
+     const visited=new Set();
+     for(const [i,move] of m.moves.slice(0,boundary).entries()){
+      const [piece,sq]=format.splitMove(move), white=i%2===0;
+      if(sq[1]!== (white?"1":"8")||visited.has(sq))return;
+      visited.add(sq);
+      if(n<=16&&state.board[format.index(sq,cfg)]!==(white?piece[0]:piece[0].toLowerCase()))return;
+     }
+     if(n<=16&&(state.turn!==(n%2?"black":"white")||64-state.board.filter(x=>x===".").length!==16+n))return;
+     if(setup&&m.legalMoves.some(s=>{
+      const [piece,sq]=format.splitMove(s);
+      return sq[1]!==(state.turn==="white"?"1":"8")||state.board[format.index(sq,cfg)]!=="."||
+       !pockets[state.turn][piece[0]];
+     }))return;
+    }
     const checksRemaining=cfg.checks?readChecks(m.checksRemaining,state.counters,cfg.kings==="fivecheck"?5:3):null;
     if(cfg.checks&&!checksRemaining)return;
     const active=m.status==="playing"&&m.turn===role;
@@ -194,7 +239,7 @@
     }
     revision=m.revision;
     emit("state",{room,role,variant,revision,board:state.board,moves:m.moves,status:m.status,turn:m.turn,winner:m.winner,
-      reason:String(m.reason||"").slice(0,100),online:m.online,checksRemaining,pockets,duckState,duckTargets,duckSquare:duckState?m.duckSquare:null,
+      reason:String(m.reason||"").slice(0,100),online:m.online,checksRemaining,pockets,setup,duckState,duckTargets,duckSquare:duckState?m.duckSquare:null,
       legalMoves:active?m.legalMoves:[]});
    }else if(m?.type==="rejected")emit("rejected",{reason:String(m.reason||"Anfrage abgelehnt.").slice(0,160),code:String(m.code||"").slice(0,48)});
   };
@@ -213,14 +258,14 @@
   create(color,variant="standard"){
    if(!["white","black","random"].includes(color))throw Error("Ungültige Farbe.");
    if(!validVariant(variant))throw Error("Unbekannte Schachvariante.");
-   send({type:"create",variant,color,...(format.rectangularId(variant)?{boardFormat:format.capability}:{}),...(format.extendedId(variant)?{extendedBoardFormat:format.extendedCapability}:{}),...(format.extendedHandId(variant)?{extendedHandFormat:format.extendedHandCapability}:{}),...(variant==='duck'?{duckFormat:duck.capability}:{})});
+   send({type:"create",variant,color,...(format.rectangularId(variant)?{boardFormat:format.capability}:{}),...(format.extendedId(variant)?{extendedBoardFormat:format.extendedCapability}:{}),...(format.extendedHandId(variant)?{extendedHandFormat:format.extendedHandCapability}:{}),...(format.placementId(variant)?{placementFormat:format.placementCapability}:{}),...(variant==='duck'?{duckFormat:duck.capability}:{})});
   },
   join(code,variant){
    if(!validRoom(code))throw Error("Ungültiger Raumcode.");
    if(variant!==undefined&&!validVariant(variant))throw Error("Unbekannte Schachvariante.");
-   send({type:"join",room:code,boardFormat:format.capability,extendedBoardFormat:format.extendedCapability,extendedHandFormat:format.extendedHandCapability,...(duck?{duckFormat:duck.capability}:{}),...(variant===undefined?{}:{variant})});
+   send({type:"join",room:code,boardFormat:format.capability,extendedBoardFormat:format.extendedCapability,extendedHandFormat:format.extendedHandCapability,placementFormat:format.placementCapability,...(duck?{duckFormat:duck.capability}:{}),...(variant===undefined?{}:{variant})});
   },
-  resume(code,token){if(!validRoom(code)||!validToken(token))throw Error("Kein gültiger Wiedereinstieg.");send({type:"resume",room:code,token,boardFormat:format.capability,extendedBoardFormat:format.extendedCapability,extendedHandFormat:format.extendedHandCapability,...(duck?{duckFormat:duck.capability}:{})});},
+  resume(code,token){if(!validRoom(code)||!validToken(token))throw Error("Kein gültiger Wiedereinstieg.");send({type:"resume",room:code,token,boardFormat:format.capability,extendedBoardFormat:format.extendedCapability,extendedHandFormat:format.extendedHandCapability,placementFormat:format.placementCapability,...(duck?{duckFormat:duck.capability}:{})});},
   move(uci){if(!room||!validMove(uci,variant))throw Error("Ungültiger Zug.");send({type:"move",room,revision,uci});},
   cancel(){if(room)send({type:"cancel",room,revision});},
   resign(){if(room)send({type:"resign",room,revision});}

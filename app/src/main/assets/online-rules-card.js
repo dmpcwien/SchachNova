@@ -87,6 +87,12 @@
       "Rochade", "Der König zieht bei der Rochade drei Felder in Richtung des beteiligten Turms. Der Turm landet direkt neben dem König auf der anderen Seite. Der Weg muss frei und der Königsweg sicher sein.",
       "Bauern", "Bauern ziehen und schlagen wie im klassischen Schach. Auf der letzten Reihe können sie sich auch in Erzbischof oder Kanzler umwandeln."
     ],
+    placement: [
+      "Weiß und Schwarz setzen abwechselnd je eine Figur aus ihrem Vorrat auf ein freies Feld der eigenen Grundreihe. Die Bauern stehen schon.",
+      "Die beiden eigenen Läufer müssen auf verschiedenfarbigen Feldern stehen. Nach 16 Einsätzen beginnt Weiß mit dem ersten normalen Zug.",
+      "Rochade ist nur möglich, wenn König und entsprechender Turm auf ihren üblichen Startfeldern eingesetzt wurden. Danach gelten die normalen Rochaderegeln.",
+      "Geschlagene Figuren gehen nicht in einen Vorrat. Ziel ist Schachmatt."
+    ],
     capahouse: [
       "Schachmatt auf 10 × 8", "Der Erzbischof zieht wie Läufer oder Springer, der Kanzler wie Turm oder Springer. Beide können bei der Bauernumwandlung gewählt werden.",
       "Eigener Vorrat", "Geschlagene Figuren wechseln die Farbe und kommen in deinen Vorrat. Geschlagene Umwandlungsfiguren kehren als Bauern zurück. Statt zu ziehen darfst du eine Vorratsfigur auf ein freies Feld setzen.",

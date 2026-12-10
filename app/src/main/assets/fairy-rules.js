@@ -13,7 +13,7 @@
   // Local rule coverage is broader than product support for a game mode.
   const onlineReady = new Set([
     "standard", "chess960", "kingofthehill", "threecheck", "atomic", "crazyhouse",
-    "horde", "racingkings", "hoppelpoppel", "torpedo", "berolina", "nocastling", "antichess", "fivecheck", "losalamos", "capablanca", "janus", "grand", "capahouse"
+    "horde", "racingkings", "hoppelpoppel", "torpedo", "berolina", "nocastling", "antichess", "fivecheck", "losalamos", "capablanca", "janus", "grand", "capahouse", "placement"
   ]);
   const installedBot = new Set(["standard", "kingofthehill", "threecheck", "fivecheck", "antichess", "atomic", "torpedo"]);
   const variant = (engine, label, width = 8, height = width, options = {}) => ({

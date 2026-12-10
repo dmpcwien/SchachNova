@@ -252,12 +252,12 @@ test('stored variant is authoritative for each invitation, including old standar
   const rooms = await Promise.all(ONLINE_VARIANTS.map(async variant => {
     const white = await connect();
     const black = await connect();
-    white.send({ type: 'create', variant, color: 'white', boardFormat: 'rect-v1', extendedBoardFormat: 'rect-v2', extendedHandFormat:'hand-v1', duckFormat:'duck-v1', fen: 'not accepted from clients' });
+    white.send({ type: 'create', variant, color: 'white', boardFormat: 'rect-v1', extendedBoardFormat: 'rect-v2', extendedHandFormat:'hand-v1', duckFormat:'duck-v1', placementFormat:'placement-v1', fen: 'not accepted from clients' });
     const joined = await white.get('joined');
     assert.equal(joined.variant, variant);
     black.send({ type: 'join', room: joined.room, variant: variant === 'standard' ? 'atomic' : 'standard' });
     assert.equal((await black.get('rejected')).code, 'variant_mismatch');
-    black.send({ type: 'join', room: joined.room, boardFormat: 'rect-v1', extendedBoardFormat: 'rect-v2', extendedHandFormat:'hand-v1', duckFormat:'duck-v1' });
+    black.send({ type: 'join', room: joined.room, boardFormat: 'rect-v1', extendedBoardFormat: 'rect-v2', extendedHandFormat:'hand-v1', duckFormat:'duck-v1', placementFormat:'placement-v1' });
     const joinedB = await black.get('joined');
     assert.equal(joinedB.variant, variant);
     const [whiteState, blackState] = await Promise.all([
@@ -365,7 +365,7 @@ test('server reports only authoritative room modes; legacy clients ignore extra 
   assert.equal(catalog.version, 1);
   assert.deepEqual(catalog.variants.map(item => item.id), ONLINE_VARIANTS);
   assert.ok(catalog.variants.every(item => item.width >= 6 && item.height >= 6 &&
-    (item.notation === 'uci' || item.id === 'duck' && item.notation === 'uci-duck') && ['PNBRQK','PNBRQKAC','PNBRQKJ','PNRQK'].includes(item.symbols)));
+    (item.notation === 'uci' || item.id === 'duck' && item.notation === 'uci-duck' || item.id === 'placement' && item.notation === 'uci-placement') && ['PNBRQK','PNBRQKAC','PNBRQKJ','PNRQK'].includes(item.symbols)));
   assert.equal(catalog.variants.find(item => item.id === 'crazyhouse').reserves, true);
   a.send({type:'create',color:'white'});
   assert.equal((await a.get('joined')).variant, 'standard');
@@ -515,4 +515,33 @@ test('Capahouse requires the expanded hand capability and carries reserve state 
   const dropped=await black.get('state',s=>s.revision===7);
   assert.equal(dropped.moves.at(-1),'A@f3');
   assert.deepEqual(dropped.pockets,{white:{},black:{}});
+});
+
+test('placement-only wire negotiation blocks old clients and preserves setup through resume', async t => {
+  const {connect}=await fixture(t);
+  const old=await connect(), white=await connect(), black=await connect();
+  const caps={placementFormat:'placement-v1'};
+  const cat=await old.get('catalog');
+  assert.equal(cat.variants.find(v=>v.id==='placement').notation,'uci-placement');
+  old.send({type:'create',variant:'placement',color:'white',extendedHandFormat:'hand-v1'});
+  assert.equal((await old.get('rejected')).code,'client_update_required');
+  white.send({type:'create',variant:'placement',color:'white',...caps});
+  const {room,token}=await white.get('joined');
+  old.send({type:'join',room});
+  assert.equal((await old.get('rejected')).code,'client_update_required');
+  black.send({type:'join',room,...caps});
+  await black.get('joined');
+  white.send({type:'move',room,revision:0,uci:'K@e1'});
+  const mid=await black.get('state',s=>s.revision===1);
+  assert.equal(mid.turn,'black');
+  assert.equal(mid.pockets.white.K,undefined);
+  assert.ok(mid.legalMoves.includes('K@e8'));
+  await white.close();
+  old.send({type:'resume',room,token});
+  assert.equal((await old.get('rejected')).code,'client_update_required');
+  old.send({type:'resume',room,token,...caps});
+  assert.equal((await old.get('joined')).revision,1);
+  const resumed=await old.get('state',s=>s.revision===1);
+  assert.equal(resumed.fen,mid.fen);
+  assert.deepEqual(resumed.moves,['K@e1']);
 });

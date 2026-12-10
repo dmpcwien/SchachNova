@@ -31,7 +31,7 @@
  let duckDraft=null,duckPending=null;
  let lastTrigger=null,drag=null,suppressTap=0,awaiting=null;
  const variantSelect=$("onlineVariant"),pocketsBySide={white:$("onlinePocketsWhite"),black:$("onlinePocketsBlack")};
- const preference="schachnova.online.variant.v1",pocketPieces="PNBRQAC";
+ const preference="schachnova.online.variant.v1",pocketPieces="PNBRQACK";
  const ruleCard=window.SchachNovaOnlineRulesCard;
  const lobbyCard=ruleCard?.mount($("onlineRulesLobby"));
  const matchCard=ruleCard?.mount($("onlineRulesMatch"),{collapsible:true});
@@ -75,7 +75,8 @@
   const visible=net.variantInfo(s.variant)?.reserves;
   for(const [side,view] of Object.entries(pocketViews)){
    if(!view)continue;
-   const {pocket,items}=view;
+   const {pocket,items,heading}=view;
+   heading.textContent=(s.setup?"Aufstellung ":"Vorrat ")+color(side);
    const hasPieces=visible&&items.some(({piece})=>s.pockets?.[side]?.[piece]>0);
    pocket.hidden=!hasPieces;
    if(!hasPieces)continue;
@@ -243,6 +244,7 @@
   if(!net.state.connected)return;
   if(submitting){status("Ente auf "+submitting.square+" · warte auf Bestätigung");return;}
   if(s.status==="waiting")status("Warte auf deinen Mitspieler. Teile den Browser-Link oder den Einladungscode.");
+  else if(active&&s.setup)status((s.turn===s.role?"Setze eine Figur auf deiner Grundreihe.":"Dein Mitspieler stellt auf.")+" · "+s.moves.length+"/16 gesetzt");
   else if(staged)status("Setze die Ente auf ein markiertes Feld. Tippe auf die gezogene Figur, um abzubrechen.");
   else if(active)status(s.online[s.role==="white"?"black":"white"]===false?
     (s.turn===s.role?"Gegner offline. Du kannst deinen Zug machen.":"Gegner offline. Warte auf die Wiederverbindung."):

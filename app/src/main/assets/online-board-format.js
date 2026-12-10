@@ -16,8 +16,9 @@
   const g=geometry(cfg.id);
   return g.width===cfg.width&&g.height===cfg.height&&g.symbols===cfg.symbols;
  }
- const handPieces=(id,advertised=false)=>id==="capahouse"?"PNBRQAC":id==="crazyhouse"||(advertised&&!rectangularId(id))?"PNBRQ":"";
+ const handPieces=(id,advertised=false)=>id==="placement"?"NBRQK":id==="capahouse"?"PNBRQAC":id==="crazyhouse"||(advertised&&!rectangularId(id))?"PNBRQ":"";
  const extendedHandId=id=>id==="capahouse";
+ const placementId=id=>id==="placement";
  const coord=/^[a-l](?:[1-9]|1[0-2])$/;
  function index(square,g){
   if(typeof square!=="string"||!coord.test(square))return -1;
@@ -27,7 +28,7 @@
  function square(i,g){return String.fromCharCode(97+i%g.width)+(g.height-Math.floor(i/g.width));}
  function splitMove(uci){
   if(typeof uci!=="string"||uci.length>7)return [];
-  const drop=/^([PNBRQAC]@)([a-l][1-9][0-9]?)$/.exec(uci);
+  const drop=/^([PNBRQACK]@)([a-l][1-9][0-9]?)$/.exec(uci);
   if(drop)return drop.slice(1);
   const move=/^([a-l][1-9][0-9]?)([a-l][1-9][0-9]?)([a-z]?)$/.exec(uci);
   return move?move.slice(1):[];
@@ -35,10 +36,10 @@
  function validMove(uci,cfg){
   const [from,to,extra]=splitMove(uci);
   if(!from||index(to,cfg)<0)return false;
-  if(from.endsWith("@"))return cfg.reserves===true&&handPieces(cfg.id,cfg.reserves).includes(from[0]);
+  if(from.endsWith("@"))return cfg.reserves===true&&handPieces(cfg.id,cfg.reserves).includes(from[0])&&(!placementId(cfg.id)||/^[a-h][18]$/.test(to));
   return index(from,cfg)>=0&&(!extra||(geometry(cfg.id).promotions+(cfg.kings==="nonroyal"?"k":"")).includes(extra));
  }
- const api=Object.freeze({geometry,rectangularId,extendedId,extendedHandId,handPieces,supportsShape,index,square,splitMove,validMove,capability:"rect-v1",extendedCapability:"rect-v2",extendedHandCapability:"hand-v1"});
+ const api=Object.freeze({geometry,rectangularId,extendedId,extendedHandId,placementId,handPieces,supportsShape,index,square,splitMove,validMove,capability:"rect-v1",extendedCapability:"rect-v2",extendedHandCapability:"hand-v1",placementCapability:"placement-v1"});
  if(typeof module!=="undefined"&&module.exports)module.exports=api;
  else root.SchachNovaOnlineBoardFormat=api;
 })(typeof window==="undefined"?globalThis:window);
