@@ -40,13 +40,15 @@ assert.match(fs.readFileSync("app/src/main/assets/android-back-navigation.js","u
 for(const name of ["appearance-preferences.js","piece-appearance.js"]){assert.ok(html.includes('<script src="'+name+'"></script>'));assert.ok(fs.readFileSync("app/src/main/assets/"+name,"utf8").length>100);}
 assert.ok(html.indexOf('src="appearance-preferences.js"')<html.indexOf('src="piece-appearance.js"'));
 assert.match(html,/<link rel="stylesheet" href="schachnova-theme.css">/);
-for(const name of ["capablanca","janus"]){
+for(const name of ["capablanca"]){
  assert.match(html,new RegExp('data-rect-preview="'+name+'"'));
  assert.match(js,new RegExp('rules.initial\\(name\\)'));
 }
 for(const script of ["board-geometry.js","rectangular-rules.js","rectangular-preview.js"])assert.ok(html.includes('<script src="'+script+'"></script>'));
 assert.ok(html.indexOf('src="board-geometry.js"')<html.indexOf('src="rectangular-rules.js"'));
 assert.ok(html.indexOf('src="rectangular-rules.js"')<html.indexOf('src="rectangular-preview.js"'));
+assert.match(html,/data-variant-shortcut="janus"/);
+assert.doesNotMatch(html,/data-rect-preview="janus"/);
 assert.match(html,/rectPreview\x22 class=\x22rect-preview-panel\x22 hidden/);
 assert.match(js,/board.replaceChildren\(fragment\)/);
 for(const id of ["rectPreviewUndo","rectPreviewFlip","rectPreviewRestart"])assert.ok(html.includes('id="'+id+'"'));

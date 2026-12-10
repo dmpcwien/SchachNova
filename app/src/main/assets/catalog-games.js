@@ -13,6 +13,7 @@
   if(picker.querySelector('option[value="'+id+'"]'))continue;
   const item=document.createElement("option");item.value=id;item.textContent=v.label+(v.bot?" (lokal oder gegen Bot)":" (lokal, "+v.players+" Personen)");picker.append(item);
  }
+ const directOnline=new Set(["duck","janus","grand"]);
  const online=opponent.querySelector('option[value="online"]');
  const net=window.SchachNovaOnline;
  if(online){online.disabled=true;online.textContent="Online über Online-Lobby";}
@@ -20,12 +21,12 @@
   const active=!!document.querySelector('[data-mode="variants"].active');
   const item=active?modes[picker.value]:null;
   if(online){
-   const duckOnline=active&&picker.value==="duck"&&net?.validVariant("duck");
-   if(active&&picker.value==="duck"&&!duckOnline)net?.discover();
+   const duelOnline=active&&directOnline.has(picker.value)&&net?.validVariant(picker.value);
+   if(active&&directOnline.has(picker.value)&&!duelOnline)net?.discover();
    const tandemOnline=active&&picker.value==="bughouse"&&!!window.SchachNovaTandemOnline;
-   online.disabled=!(duckOnline||tandemOnline);
-   online.textContent=(duckOnline||tandemOnline)?"Online mit Einladung":"Online über Online-Lobby";
-   if(!(duckOnline||tandemOnline)&&opponent.value==="online")opponent.value="local";
+   online.disabled=!(duelOnline||tandemOnline);
+   online.textContent=(duelOnline||tandemOnline)?"Online mit Einladung":"Online über Online-Lobby";
+   if(!(duelOnline||tandemOnline)&&opponent.value==="online")opponent.value="local";
   }
   const duckFixed=active&&(picker.value==="bughouse"||(picker.value==="duck"&&opponent.value!=="online"));
   for(const key of ["timeChooser","homeBotStrength"])
@@ -37,17 +38,29 @@
  }
  net?.subscribe(event=>{if(event.type==="catalog")status();});
  picker.addEventListener("change",status);
+ const shortcut=document.querySelector('[data-variant-shortcut="janus"]');
+ shortcut?.addEventListener("click",()=>{
+  if(!picker.querySelector('option[value="janus"]'))return;
+  if(!document.querySelector('#novaPlaySection [data-mode="variants"].active'))
+   document.querySelector('#novaPlaySection [data-mode="variants"]')?.click();
+  picker.value="janus";
+  picker.dispatchEvent(new Event("change",{bubbles:true}));
+  picker.focus();
+ });
  opponent.addEventListener("change",status);
  $("variantVsBot")?.addEventListener("change",status);
  document.querySelectorAll("[data-mode]").forEach(button=>button.addEventListener("click",status));
  $("launchGame").addEventListener("click",event=>{
-  if(home.hidden||!document.querySelector('[data-mode="variants"].active')||!modes[picker.value])return;
+  if(home.hidden||!document.querySelector('[data-mode="variants"].active'))return;
+  if(opponent.value==="online"&&directOnline.has(picker.value)){
+   event.preventDefault();event.stopImmediatePropagation();
+   if(!window.SchachNovaOpenOnlineVariant?.(picker.value,event.currentTarget)&&$("homeNotice"))
+    $("homeNotice").textContent="Die Online-Lobby ist gerade nicht verfügbar.";
+   return;
+  }
+  if(!modes[picker.value])return;
   event.preventDefault();event.stopImmediatePropagation();
   if(picker.value==="duck"){
-   if(opponent.value==="online"){
-    if(!window.SchachNovaOpenOnlineVariant?.("duck",event.currentTarget)&&$("homeNotice"))$("homeNotice").textContent="Die Online-Lobby ist gerade nicht verfügbar.";
-    return;
-   }
    const launched=window.SchachNovaDuck?.open(event.currentTarget,{vsBot:opponent.value==="bot"});
    if(!launched&&$("homeNotice"))$("homeNotice").textContent="Entenschach konnte nicht gestartet werden.";
   }

@@ -6,7 +6,9 @@
  const home=$("homeScreen"),screen=$("novaOnlineScreen"),board=$("novaOnlineBoard");
  if(!net||!home||!screen||!board)return;
  const key="schachnova.online.seat.v1",format=window.SchachNovaOnlineBoardFormat;
- const pieceNames={p:"Bauer",n:"Springer",b:"Läufer",r:"Turm",q:"Dame",k:"König",a:"Erzbischof",c:"Kanzler"};
+ const pieceNames={p:"Bauer",n:"Springer",b:"Läufer",r:"Turm",q:"Dame",k:"König",a:"Erzbischof",c:"Kanzler",j:"Janus"};
+ const variantPiece=(piece,variant)=>variant==="grand"&&piece==="a"?"Kardinal":
+  variant==="grand"&&piece==="c"?"Marschall":piece===""?"Bauer bleibt Bauer":pieceNames[piece];
  const color=c=>c==="white"?"Weiß":"Schwarz";
  let buttons=[],boardShape="";
  function sizeBoard(g){
@@ -213,7 +215,7 @@
    const castlingTarget=choices.has(square)&&net.variantInfo(s.variant)?.castling960&&selected&&
     f.toLowerCase()==="r"&&s.board[format.index(selected,g)]?.toLowerCase()==="k";
    const dropTarget=choices.has(square)&&selected?.endsWith("@");
-   const label=square+(marker?", Ente":colored?", "+pieceNames[f.toLowerCase()]+(team==="w"?" Weiß":" Schwarz"):", leer")+
+   const label=square+(marker?", Ente":colored?", "+variantPiece(f.toLowerCase(),s.variant)+(team==="w"?" Weiß":" Schwarz"):", leer")+
     (castlingTarget?" · Rochade":dropTarget?" · Einsetzfeld":staged?.targets.includes(square)?" · Ente hierher setzen":staged?.to===square?" · Zug abbrechen":"");
    if(b.getAttribute("aria-label")!==label)b.setAttribute("aria-label",label);
    b.setAttribute("aria-pressed",String(selected===square));
@@ -223,7 +225,7 @@
      const token=document.createElement("span");token.className="nova-online-duck";token.textContent="🦆";token.setAttribute("aria-hidden","true");b.append(token);
     }else if(colored){
      const img=document.createElement("img");img.className="piece-img";img.alt="";img.draggable=false;
-     img.src="pieces/"+team+f.toUpperCase()+".svg";b.append(img);
+     img.src="pieces/"+team+(f.toLowerCase()==="j"?"A":f.toUpperCase())+".svg";b.append(img);
     }
    }
   });
@@ -296,7 +298,9 @@
   if(options.length>1){
    const dialog=$("novaOnlinePromotion"),revision=snapshot.revision,current=snapshot.room;
    for(const button of dialog.querySelectorAll("[data-online-piece]")){
-    const m=options.find(x=>format.splitMove(x)[2]===button.dataset.onlinePiece);button.hidden=!m;
+    const symbol=button.dataset.onlinePiece;
+    const m=options.find(x=>format.splitMove(x)[2]===symbol);button.hidden=!m;
+    if(m)button.textContent=variantPiece(symbol,snapshot.variant);
     button.onclick=()=>{closePromotion();if(snapshot?.revision===revision&&snapshot?.room===current&&m)move(m);};
    }
    dialog.showModal();return;

@@ -2,7 +2,7 @@ plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
 android {
  namespace = "at.schachnova.app"
  compileSdk = 35
- defaultConfig { applicationId = "at.schachnova.app"; minSdk = 26; targetSdk = 35; versionCode = 28; versionName = "1.3.6" }
+ defaultConfig { applicationId = "at.schachnova.app"; minSdk = 26; targetSdk = 35; versionCode = 29; versionName = "1.3.7" }
  signingConfigs {
   create("secureRelease") {
    val keyFile = System.getenv("SCHACHNOVA_KEYSTORE_PATH")

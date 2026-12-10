@@ -252,12 +252,12 @@ test('stored variant is authoritative for each invitation, including old standar
   const rooms = await Promise.all(ONLINE_VARIANTS.map(async variant => {
     const white = await connect();
     const black = await connect();
-    white.send({ type: 'create', variant, color: 'white', boardFormat: 'rect-v1', duckFormat:'duck-v1', fen: 'not accepted from clients' });
+    white.send({ type: 'create', variant, color: 'white', boardFormat: 'rect-v1', extendedBoardFormat: 'rect-v2', duckFormat:'duck-v1', fen: 'not accepted from clients' });
     const joined = await white.get('joined');
     assert.equal(joined.variant, variant);
     black.send({ type: 'join', room: joined.room, variant: variant === 'standard' ? 'atomic' : 'standard' });
     assert.equal((await black.get('rejected')).code, 'variant_mismatch');
-    black.send({ type: 'join', room: joined.room, boardFormat: 'rect-v1', duckFormat:'duck-v1' });
+    black.send({ type: 'join', room: joined.room, boardFormat: 'rect-v1', extendedBoardFormat: 'rect-v2', duckFormat:'duck-v1' });
     const joinedB = await black.get('joined');
     assert.equal(joinedB.variant, variant);
     const [whiteState, blackState] = await Promise.all([
@@ -365,7 +365,7 @@ test('server reports only authoritative room modes; legacy clients ignore extra 
   assert.equal(catalog.version, 1);
   assert.deepEqual(catalog.variants.map(item => item.id), ONLINE_VARIANTS);
   assert.ok(catalog.variants.every(item => item.width >= 6 && item.height >= 6 &&
-    (item.notation === 'uci' || item.id === 'duck' && item.notation === 'uci-duck') && ['PNBRQK','PNBRQKAC','PNRQK'].includes(item.symbols)));
+    (item.notation === 'uci' || item.id === 'duck' && item.notation === 'uci-duck') && ['PNBRQK','PNBRQKAC','PNBRQKJ','PNRQK'].includes(item.symbols)));
   assert.equal(catalog.variants.find(item => item.id === 'crazyhouse').reserves, true);
   a.send({type:'create',color:'white'});
   assert.equal((await a.get('joined')).variant, 'standard');
@@ -455,4 +455,30 @@ test('Duck Chess seats require protocol agreement and only full compound turns m
   const resumed=await old.get('state',m=>m.revision===2);
   assert.equal(resumed.duckSquare,'e3');
   assert.deepEqual(resumed.moves,['e2e4,d5','d7d6,e3']);
+});
+
+test('extended Janus/Grand board capability gates create, join and resume without reserving a seat', async t => {
+  const { connect } = await fixture(t);
+  const old = await connect();
+  for (const variant of ['janus','grand']) {
+    const host = await connect(), guest = await connect();
+    old.send({type:'create',color:'white',variant,boardFormat:'rect-v1'});
+    assert.equal((await old.get('rejected')).code,'client_update_required');
+    host.send({type:'create',color:'white',variant,boardFormat:'rect-v1',extendedBoardFormat:'rect-v2'});
+    const {room,token}=await host.get('joined');
+    old.send({type:'join',room,boardFormat:'rect-v1'});
+    assert.equal((await old.get('rejected')).code,'client_update_required');
+    guest.send({type:'join',room,boardFormat:'rect-v1',extendedBoardFormat:'rect-v2'});
+    assert.equal((await guest.get('joined')).role,'black');
+    await host.get('state',s=>s.status==='playing');
+    await host.close();
+    old.send({type:'resume',room,token,boardFormat:'rect-v1'});
+    assert.equal((await old.get('rejected')).code,'client_update_required');
+    const resumed=await connect();
+    resumed.send({type:'resume',room,token,boardFormat:'rect-v1',extendedBoardFormat:'rect-v2'});
+    assert.equal((await resumed.get('joined')).role,'white');
+    assert.equal((await resumed.get('state')).variant,variant);
+  }
+  old.send({type:'create',color:'white',variant:'capablanca',boardFormat:'rect-v1'});
+  assert.equal((await old.get('joined')).variant,'capablanca');
 });

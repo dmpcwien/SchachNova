@@ -25,13 +25,15 @@ srv=ThreadingHTTPServer(("127.0.0.1",0),partial(Handler,directory=ASSETS))
 threading.Thread(target=srv.serve_forever,daemon=True).start()
 try:
  with sync_playwright() as pw:
-  browser=pw.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH","/usr/bin/chromium"),args=["--no-sandbox","--disable-dev-shm-usage"])
+  proxy=os.environ.get("CHESS_TEST_PROXY")
+  settings={"proxy":{"server":proxy,"bypass":"127.0.0.1,localhost"}} if proxy else {}
+  browser=pw.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH","/usr/bin/chromium"),args=["--no-sandbox","--disable-dev-shm-usage"],**settings)
   mobile=browser.new_page(viewport={"width":360,"height":740},is_mobile=True,has_touch=True)
-  pc=browser.new_page(viewport={"width":1280,"height":850})
+  pc=browser.new_page(viewport={"width":1280,"height":850},ignore_https_errors=bool(proxy))
   pc.set_default_timeout(12000);mobile.set_default_timeout(12000)
   origin=f"http://127.0.0.1:{srv.server_port}"
   mobile.goto(origin+"/index.html",wait_until="domcontentloaded")
-  pc.goto(args.pc_url or origin+"/play/bot",wait_until="domcontentloaded")
+  pc.goto(args.pc_url or origin+"/play/bot",wait_until="domcontentloaded",timeout=60000)
   if args.pc_url:
    expect(pc.locator("#homeNotice")).to_have_text("Wähle eine Variante, um gegen den Bot zu spielen.")
    expect(pc.locator("#launchGame")).to_be_disabled()
@@ -97,12 +99,16 @@ try:
   mobile.locator("#variantOpponent").select_option("bot")
   mobile.locator("#launchGame").evaluate("(el)=>el.click()")
   mobile.wait_for_function("()=>JSON.parse(localStorage.getItem('schachnova-adv-game-v1:horde:bot')).moves.length===2")
-  launch(pc,"euroshogi",False)
-  play(pc,initial_action(pc,"euroshogi"))
-  pc.wait_for_function("()=>JSON.parse(localStorage.getItem('schachnova-adv-game-v1:euroshogi:bot')||'{}').moves?.length===2")
-  expect(pc.locator("#nvStatus")).to_contain_text("Du bist am Zug (Weiß).")
+  for variant in ["euroshogi","janus","grand"]:
+   launch(pc,variant,False)
+   play(pc,initial_action(pc,variant))
+   pc.wait_for_function("(key)=>JSON.parse(localStorage.getItem('schachnova-adv-game-v1:'+key+':bot')||'{}').moves?.length===2",arg=variant)
+   expect(pc.locator("#nvStatus")).to_contain_text("Du bist am Zug (Weiß).")
+   if variant in ("janus","grand"):
+    expect(pc.locator("#nvBoard button")).to_have_count(80 if variant=="janus" else 100)
+   back(pc)
   assert counts["grand"]==100 and counts["xiangqi"]==90 and counts["shogi"]==81
   tested_pc="actual /play/bot" if args.pc_url else "/play/bot mount fixture with strict CSP"
-  print(f"PASS: Android 360px lobby, {len(ids)} variant bot replies, 100/90/81-cell boards, cancellation + resume; PC Euro-Shogi bot via {tested_pc}.")
+  print(f"PASS: Android 360px lobby, {len(ids)} variant bot replies, 100/90/81-cell boards, cancellation + resume; PC Euro-Shogi, Janus and Grand bots via {tested_pc}.")
 finally:
  srv.shutdown()

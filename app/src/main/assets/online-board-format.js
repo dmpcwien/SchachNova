@@ -3,11 +3,14 @@
 (function(root){
  const rectangular=Object.freeze({
   losalamos:Object.freeze({width:6,height:6,symbols:"PNRQK",promotions:"qrn"}),
-  capablanca:Object.freeze({width:10,height:8,symbols:"PNBRQKAC",promotions:"qrbnac"})
+  capablanca:Object.freeze({width:10,height:8,symbols:"PNBRQKAC",promotions:"qrbnac"}),
+  janus:Object.freeze({width:10,height:8,symbols:"PNBRQKJ",promotions:"qrbnj"}),
+  grand:Object.freeze({width:10,height:10,symbols:"PNBRQKAC",promotions:"qrbnac"})
  });
  const classic=Object.freeze({width:8,height:8,symbols:"PNBRQK",promotions:"qrbn"});
  const geometry=id=>Object.hasOwn(rectangular,id)?rectangular[id]:classic;
  const rectangularId=id=>Object.hasOwn(rectangular,id);
+ const extendedId=id=>id==="janus"||id==="grand";
  function supportsShape(cfg){
   const g=geometry(cfg.id);
   return g.width===cfg.width&&g.height===cfg.height&&g.symbols===cfg.symbols;
@@ -32,7 +35,7 @@
   if(from.endsWith("@"))return cfg.reserves===true&&cfg.symbols.includes(from[0]);
   return index(from,cfg)>=0&&(!extra||(geometry(cfg.id).promotions+(cfg.kings==="nonroyal"?"k":"")).includes(extra));
  }
- const api=Object.freeze({geometry,rectangularId,supportsShape,index,square,splitMove,validMove,capability:"rect-v1"});
+ const api=Object.freeze({geometry,rectangularId,extendedId,supportsShape,index,square,splitMove,validMove,capability:"rect-v1",extendedCapability:"rect-v2"});
  if(typeof module!=="undefined"&&module.exports)module.exports=api;
  else root.SchachNovaOnlineBoardFormat=api;
 })(typeof window==="undefined"?globalThis:window);

@@ -87,6 +87,16 @@
       "Rochade", "Der König zieht bei der Rochade drei Felder in Richtung des beteiligten Turms. Der Turm landet direkt neben dem König auf der anderen Seite. Der Weg muss frei und der Königsweg sicher sein.",
       "Bauern", "Bauern ziehen und schlagen wie im klassischen Schach. Auf der letzten Reihe können sie sich auch in Erzbischof oder Kanzler umwandeln."
     ],
+    janus: [
+      "Schachmatt auf 10 × 8", "Jede Seite hat zwei Janus-Figuren. Eine Janus-Figur zieht und schlägt wie ein Läufer oder Springer, je nachdem, welcher Zug passt.",
+      "Rochade", "Der König startet auf der e-Linie. Bei der Rochade zur a-Seite landen König und Turm auf b und c, zur j-Seite auf i und h. Wie im Schach müssen König und Turm noch unbewegt, der Weg frei und der Königsweg sicher sein.",
+      "Bauern", "Wie im Schach kann ein Bauer beim ersten Zug zwei Felder ziehen. Auf der letzten Reihe kann er neben den üblichen Figuren auch zur Janus-Figur werden."
+    ],
+    grand: [
+      "Schachmatt auf 10 × 10", "Die Türme starten allein auf der hintersten Reihe, die Bauern drei Reihen vom Rand. Der Kardinal zieht wie Läufer oder Springer, der Marschall wie Turm oder Springer. Es gibt keine Rochade.",
+      "Umwandlung", "Auf der eigenen achten und neunten Reihe darf der Bauer freiwillig umwandeln oder Bauer bleiben. Auf der zehnten muss er umwandeln. Er darf nur eine zuvor geschlagene eigene Figur zurückholen, keine Bauern oder Könige.",
+      "Kein Ersatz verfügbar", "Sind keine Figuren verfügbar, darf ein Bauer nicht auf die letzte Reihe ziehen. Von seiner Grundreihe darf er ein oder zwei Felder gerade vorrücken. En passant bleibt möglich."
+    ],
     duck: [
       "Den König schlagen", "Du gewinnst, wenn du den gegnerischen König schlägst. Es gibt kein Schachgebot und kein Matt. Beim Königsschlag ist der Zug sofort beendet.",
       "Erst Figur, dann Ente", "Zieh zuerst eine Figur. Danach setzt du die Ente auf ein anderes freies Feld. Erst dann ist der Zug vollständig und dein Gegenüber ist dran.",

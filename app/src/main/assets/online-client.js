@@ -85,7 +85,7 @@
   const cfg=Object.hasOwn(descriptors,variant)?descriptors[variant]:null;if(!cfg)return null;
   const [board,turn,castle,ep,...tail]=fen.split(" ");
   if(!/^[wb]$/.test(turn)||!(cfg.castling960?/^(?:-|[A-Ha-hKQkq]{1,4})$/:/^(?:-|K?Q?k?q?)$/).test(castle))return null;
-  if((variant==="losalamos"&&(castle!=="-"||ep!=="-"))||!ep)return null;
+  if((variant==="losalamos"&&(castle!=="-"||ep!=="-"))||(variant==="grand"&&(castle!=="-"||(ep!=="-"&&!/^[a-j][47]$/.test(ep))))||!ep)return null;
   if(ep!=="-"&&format.index(ep,cfg)<0&&!(cfg.ep==="berolina"&&format.validMove(ep,cfg)&&ep.length===4))return null;
   const goal=cfg.kings==="fivecheck"?5:3;
   const counterPattern=new RegExp("^\\+?[0-"+goal+"]\\+[0-"+goal+"]$");
@@ -211,14 +211,14 @@
   create(color,variant="standard"){
    if(!["white","black","random"].includes(color))throw Error("Ungültige Farbe.");
    if(!validVariant(variant))throw Error("Unbekannte Schachvariante.");
-   send({type:"create",variant,color,...(format.rectangularId(variant)?{boardFormat:format.capability}:{}),...(variant==='duck'?{duckFormat:duck.capability}:{})});
+   send({type:"create",variant,color,...(format.rectangularId(variant)?{boardFormat:format.capability}:{}),...(format.extendedId(variant)?{extendedBoardFormat:format.extendedCapability}:{}),...(variant==='duck'?{duckFormat:duck.capability}:{})});
   },
   join(code,variant){
    if(!validRoom(code))throw Error("Ungültiger Raumcode.");
    if(variant!==undefined&&!validVariant(variant))throw Error("Unbekannte Schachvariante.");
-   send({type:"join",room:code,boardFormat:format.capability,...(duck?{duckFormat:duck.capability}:{}),...(variant===undefined?{}:{variant})});
+   send({type:"join",room:code,boardFormat:format.capability,extendedBoardFormat:format.extendedCapability,...(duck?{duckFormat:duck.capability}:{}),...(variant===undefined?{}:{variant})});
   },
-  resume(code,token){if(!validRoom(code)||!validToken(token))throw Error("Kein gültiger Wiedereinstieg.");send({type:"resume",room:code,token,boardFormat:format.capability,...(duck?{duckFormat:duck.capability}:{})});},
+  resume(code,token){if(!validRoom(code)||!validToken(token))throw Error("Kein gültiger Wiedereinstieg.");send({type:"resume",room:code,token,boardFormat:format.capability,extendedBoardFormat:format.extendedCapability,...(duck?{duckFormat:duck.capability}:{})});},
   move(uci){if(!room||!validMove(uci,variant))throw Error("Ungültiger Zug.");send({type:"move",room,revision,uci});},
   cancel(){if(room)send({type:"cancel",room,revision});},
   resign(){if(room)send({type:"resign",room,revision});}
