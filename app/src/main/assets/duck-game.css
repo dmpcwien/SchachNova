@@ -23,3 +23,19 @@
 #duckScreen :is(button,summary):focus-visible{outline:3px solid #ffe173;outline-offset:-3px}
 #duckScreen dialog{max-width:min(440px,90vw);border:1px solid #8cc9ed;border-radius:12px;padding:14px;background:#102841;color:#fff}
 #duckScreen dialog::backdrop{background:#061a2acc}
+
+/* Standalone PC bot page does not load the Android board theme. */
+html[data-schachnova-bot="true"] #duckBoard .sq{border:0;border-radius:0;padding:0;cursor:pointer}
+html[data-schachnova-bot="true"] #duckBoard .light{background:#d5eaf7}
+html[data-schachnova-bot="true"] #duckBoard .dark{background:#537d9a}
+html[data-schachnova-bot="true"] #duckBoard .piece-img{width:85%;height:85%}
+html[data-schachnova-bot="true"] #duckScreen.duck-pc-full{
+ position:fixed;inset:0;z-index:10;width:100%;max-width:none;display:grid;grid-template-rows:auto minmax(0,1fr);
+ justify-items:center;align-items:center;margin:0;background:#091522
+}
+html[data-schachnova-bot="true"] #duckScreen.duck-pc-full .duck-top{justify-content:flex-end;width:100%}
+html[data-schachnova-bot="true"] #duckScreen.duck-pc-full .duck-top > :not(#duckFullscreen),
+html[data-schachnova-bot="true"] #duckScreen.duck-pc-full > :is(#duckStatus,.duck-controls,details){display:none}
+html[data-schachnova-bot="true"] #duckScreen.duck-pc-full #duckBoard{width:min(100%,calc(100dvh - 68px));max-width:900px}
+
+.duck-config-no-controls{display:none!important}

@@ -5,6 +5,45 @@ function verifyBotMount() {
   const button = document.getElementById("launchGame");
   const notice = document.getElementById("homeNotice");
   if (!select || !button || !notice) return;
+  const duck = window.SchachNovaDuck;
+  if (duck?.botAvailable) {
+    const option = document.createElement("option");
+    option.value="duck";
+    option.textContent="Entenschach";
+    select.append(option);
+    function enableDuck() {
+      if (select.value === "duck") button.disabled = false;
+    }
+    select.addEventListener("change", enableDuck);
+    button.addEventListener("click", event => {
+      if (select.value !== "duck") return;
+      event.stopImmediatePropagation();
+      if (!duck.open(button, { vsBot: true })) notice.textContent="Entenschach konnte nicht geöffnet werden.";
+    }, true);
+    enableDuck();
+    const screen = document.getElementById("duckScreen");
+    const full = document.getElementById("duckFullscreen");
+    const dialog = document.getElementById("duckPromotionDialog");
+    const closeFull = () => {
+      const active=screen.classList.contains("duck-pc-full");
+      if (!active) return false;
+      screen.classList.remove("duck-pc-full");
+      full.setAttribute("aria-pressed", "false");
+      full.textContent="⛶ Vollbild";
+      return true;
+    };
+    full.setAttribute("aria-pressed", "false");
+    full.addEventListener("click", () => {
+      if (closeFull()) return;
+      screen.classList.add("duck-pc-full");
+      full.setAttribute("aria-pressed", "true");
+      full.textContent="× Vollbild verlassen";
+    });
+    window.SchachNovaLocalFullscreen={close:closeFull,back:closeFull};
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape" && !dialog.open && !screen.hidden && closeFull()) event.preventDefault();
+    });
+  }
   const mounted = [...select.options].some(option => option.value && !option.disabled);
   if (!mounted) notice.textContent = "Das Bot-Spiel konnte nicht geladen werden. Lade die Seite neu oder gehe zurück zum Online-Spiel.";
   else {

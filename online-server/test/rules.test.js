@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import duck from '../../app/src/main/assets/online-duck-format.js';
+import local from '../../app/src/main/assets/duck-rules.js';
 import { chess960Fen, createGame, ONLINE_VARIANTS } from '../rules.js';
 
 function setup(t, variant, fen) {
@@ -106,7 +108,9 @@ test('seeded playouts only emit transport-compatible moves and valid endings', (
           }
           const moves = game.moves();
           assert.ok(moves.length > 0 && moves.length <= 512, variant);
-          assert.equal(game.play(moves[pick(moves.length)]), true, variant);
+          const primary=moves[pick(moves.length)];
+          const targets=variant==='duck'?duck.unpack(game.options()[primary]):[];
+          assert.equal(game.play(targets.length?primary+','+targets[pick(targets.length)]:primary), true, variant);
           assert.match(game.fen(), / [wb] /);
           assert.doesNotThrow(() => game.meta());
         }
@@ -171,4 +175,24 @@ test('Capablanca board supports compound pieces, six promotions, and three-squar
   const compounds = setup(t, 'capablanca', '5k4/10/10/10/3A2C3/10/10/5K4 w - - 0 1');
   for (const move of ['d4f6','d4f5','g4j4','g4i5']) assert.ok(compounds.moves().includes(move));
   for (const move of ['d4d7','g4j7']) assert.ok(!compounds.moves().includes(move));
+});
+
+test('Duck final capture and fowling are identical to local rules; no second phase on king capture', t => {
+  function position(entries,turn=1){
+    const state=local.initial();state.cells.fill('.');state.rights=0;state.turn=turn;
+    for(const [sq,piece] of Object.entries(entries))state.cells[local.index(sq)]=piece;
+    return state;
+  }
+  const captured=createGame('duck',{state:position({a1:'K',b1:'k'})});
+  assert.equal(captured.options().a1b1,duck.zero);
+  assert.equal(captured.play('a1b1,f4'),false);
+  assert.equal(captured.play('a1b1'),true);
+  assert.deepEqual(captured.outcome(),{status:'variant_win',winner:'white',reason:'duck_king_capture'});
+  const fowled=createGame('duck',{state:position({a8:'K',h8:'k',a7:'P',b7:'P'},-1)});
+  assert.equal(fowled.play('h8h7,b8'),true);
+  assert.deepEqual(fowled.outcome(),{status:'variant_win',winner:'white',reason:'duck_fowling'});
+  const promo=createGame('duck',{state:position({a1:'K',h8:'k',b7:'P'})});
+  assert.ok(promo.moves().includes('b7b8n'));
+  assert.ok(promo.play('b7b8n,c5'));
+  assert.match(promo.fen(),/^1N5k/);
 });

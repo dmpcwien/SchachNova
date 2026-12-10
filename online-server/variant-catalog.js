@@ -8,6 +8,7 @@ const base = {
   threecheck: ['Drei-Schach', { checks:true }], kingofthehill: ['King of the Hill'],
   atomic: ['Atomschach', { kings:'atomic' }], crazyhouse: ['Crazyhouse', { reserves:true }],
   horde: ['Horde', { kings:'horde' }], racingkings: ['Racing Kings'],
+  duck: ['Entenschach', { kings:'atomic', notation:'uci-duck' }],
 };
 
 export function roomCatalog(ids, registry = {}) {
@@ -23,7 +24,7 @@ export function roomCatalog(ids, registry = {}) {
     if (!builtin && (item.online !== true || item.notation !== 'uci' ||
         !['both','horde','atomic','nonroyal','fivecheck'].includes(item.kings))) continue;
     variants.push({
-      id, label:item.label, width:item.width, height:item.height, notation:'uci', symbols:item.symbols,
+      id, label:item.label, width:item.width, height:item.height, notation:item.notation??'uci', symbols:item.symbols,
       reserves:item.reserves === true, castling960:item.castling960 === true,
       checks:item.checks === true, kings:item.kings, ep:item.engine === 'berolina' ? 'berolina' : 'square',
     });

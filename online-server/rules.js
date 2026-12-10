@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { compileFunction } from 'node:vm';
 import { Chess } from 'chess.js';
 import format from '../app/src/main/assets/online-board-format.js';
+import duck from '../app/src/main/assets/online-duck-format.js';
 
 const LEGACY_FAIRY = Object.freeze({
   chess960: 'chess',
@@ -35,10 +36,10 @@ const FAIRY = Object.freeze({
     .filter(([id, cfg]) => id !== 'standard' && cfg.online === true && format.supportsShape({ ...cfg, id }) && cfg.notation === 'uci')
     .map(([id, cfg]) => [id, cfg.engine])),
 });
-export const ONLINE_VARIANTS = Object.freeze(['standard', ...Object.keys(FAIRY)]);
+export const ONLINE_VARIANTS = Object.freeze(['standard', ...Object.keys(FAIRY), 'duck']);
 const choices = new Set(ONLINE_VARIANTS);
 export const supportsVariant = value => choices.has(value);
-export const validUci = (value, id) => supportsVariant(id) && format.validMove(value, {
+export const validUci = (value, id) => id === 'duck' ? Boolean(duck.parseTurn(value)) : supportsVariant(id) && format.validMove(value, {
   ...format.geometry(id), id, kings: id === 'antichess' ? 'nonroyal' : 'both', reserves: id === 'crazyhouse',
 });
 export const colorName = value => value === 'w' || value === true ? 'white' : 'black';
@@ -234,9 +235,34 @@ class VariantGame {
   dispose() { this.board.delete(); }
 }
 
+class DuckGame {
+  constructor({ state } = {}) {
+    this.state = state ?? duck.initial();
+    this.cache = null;
+  }
+  turn() { return colorName(this.state.turn === 1); }
+  fen() { return duck.fen(this.state); }
+  meta() { return { duckSquare:duck.duckSquare(this.state) }; }
+  options() { return this.cache ?? (this.cache = duck.options(this.state)); }
+  moves() { return Object.keys(this.options()); }
+  play(uci) {
+    const next = duck.play(this.state, uci);
+    if (!next) return false;
+    this.state = next;
+    this.cache = null;
+    return true;
+  }
+  outcome() {
+    const result = this.state.result;
+    return result ? win('variant_win', colorName(result.winner === 1),
+      result.reason === 'king' ? 'duck_king_capture' : 'duck_fowling') : null;
+  }
+  dispose() {}
+}
+
 // Only server-chosen starting positions are exposed to clients. The options
 // let the rule tests verify later positions without replaying long fixtures.
 export function createGame(variant, options = {}) {
   if (!supportsVariant(variant)) throw Error('Unsupported variant');
-  return variant === 'standard' ? new StandardGame(options.fen) : new VariantGame(variant, options);
+  return variant === 'duck' ? new DuckGame(options) : variant === 'standard' ? new StandardGame(options.fen) : new VariantGame(variant, options);
 }

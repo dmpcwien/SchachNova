@@ -36,3 +36,13 @@
 #novaOnlineScreen .nova-online-pocket-piece img{display:block;width:24px;height:24px;pointer-events:none}
 #novaOnlineScreen .nova-online-pocket-piece:disabled{opacity:.68}
 #novaOnlineScreen .nova-online-pocket-piece[aria-pressed=true]{color:#102840;background:#fee49d;border-color:#fff}
+
+/* Neutral duck and the locally previewed second half of a Duck Chess turn. */
+#novaOnlineBoard .nova-online-duck {
+  display:block;
+  line-height:1;
+  font-size:clamp(1.05rem, 4vw, 2.45rem);
+  transform:scale(1.1);
+  pointer-events:none;
+}
+#novaOnlineBoard .sq.duck-target::after { background:#ffc34d; border:1px solid #583300; }

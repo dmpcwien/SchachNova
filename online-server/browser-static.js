@@ -6,9 +6,10 @@ const botAssets = new Map([
   ['/play/bot', [own, 'bot.html', 'text/html; charset=utf-8']],
   ['/play/bot/', [own, 'bot.html', 'text/html; charset=utf-8']],
   ['/play/bot-shell.js', [own, 'bot-shell.js', 'text/javascript; charset=utf-8']],
-  ...['variant-catalog', 'fairy-rules', 'variant-bot', 'advanced-variants'].map(name =>
+  ...['variant-catalog', 'fairy-rules', 'variant-bot', 'advanced-variants', 'duck-rules', 'duck-bot', 'duck-game'].map(name =>
     ['/play/assets/' + name + '.js', [shared, name + '.js', 'text/javascript; charset=utf-8']]),
   ['/play/assets/advanced-variants.css', [shared, 'advanced-variants.css', 'text/css; charset=utf-8']],
+  ['/play/assets/duck-game.css', [shared, 'duck-game.css', 'text/css; charset=utf-8']],
   ...[['ffish-browser.js', 'text/javascript; charset=utf-8'], ['ffish.wasm', 'application/wasm'],
       ['SOURCE.txt', 'text/plain; charset=utf-8'], ['COPYING', 'text/plain; charset=utf-8']].map(([file, type]) =>
     ['/play/assets/advanced-variants-engine/' + file, [shared, 'advanced-variants-engine/' + file, type]]),
@@ -19,6 +20,8 @@ const assets = new Map([
   ['/play/browser.css', [own, 'browser.css', 'text/css; charset=utf-8']],
   ['/play/browser.js', [own, 'browser.js', 'text/javascript; charset=utf-8']],
   ['/play/online-board-format.js', [shared, 'online-board-format.js', 'text/javascript; charset=utf-8']],
+  ['/play/duck-rules.js', [shared, 'duck-rules.js', 'text/javascript; charset=utf-8']],
+  ['/play/online-duck-format.js', [shared, 'online-duck-format.js', 'text/javascript; charset=utf-8']],
   ['/play/online-client.js', [shared, 'online-client.js', 'text/javascript; charset=utf-8']],
   ['/play/online-game.js', [shared, 'online-game.js', 'text/javascript; charset=utf-8']],
   ['/play/online-game.css', [shared, 'online-game.css', 'text/css; charset=utf-8']],

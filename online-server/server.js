@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import * as rules from './rules.js';
 import format from '../app/src/main/assets/online-board-format.js';
 import { roomCatalog } from './variant-catalog.js';
+import duck from '../app/src/main/assets/online-duck-format.js';
 const { createGame, supportsVariant, validUci } = rules;
 const catalog = roomCatalog(rules.ONLINE_VARIANTS, rules.ONLINE_VARIANT_REGISTRY);
 const listedVariants = new Set(catalog.variants.map(item => item.id));
@@ -63,13 +64,15 @@ export function makeServer({
     const ws = room.seats[side]?.ws;
     if (!ws) return;
     const turn = room.game.turn();
+    const active = room.status === 'playing' && turn === side;
     send(ws, {
       type: 'state', room: room.id, variant: room.variant, revision: room.revision,
       moves: room.moves, status: room.status, turn, winner: room.winner, reason: room.reason,
       online: Object.fromEntries(SIDES.map(name => [name, room.seats[name]?.ws?.readyState === WebSocket.OPEN])),
       fen: room.game.fen(),
       ...room.game.meta(),
-      legalMoves: room.status === 'playing' && turn === side ? room.game.moves() : [],
+      legalMoves: active ? room.game.moves() : [],
+      ...(room.variant === 'duck' ? { duckTargets:active ? room.game.options() : {} } : {}),
     });
   }
 
@@ -138,6 +141,7 @@ export function makeServer({
     if (ws.room) return reject(ws, 'already_joined', 'Du bist bereits in einem Spielraum.');
     expireRooms();
     function canUse(variant) {
+      if (variant === 'duck') return msg.duckFormat === duck.capability;
       return !format.rectangularId(variant) || msg.boardFormat === format.capability;
     }
     function requireUpdate() {

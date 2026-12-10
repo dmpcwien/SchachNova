@@ -1,7 +1,7 @@
 /* Each room has its own authoritative state. Do not write to offline history or local clocks. */
 (function(){
  "use strict";
- const net=window.SchachNovaOnline;
+ const net=window.SchachNovaOnline,duck=window.SchachNovaOnlineDuck;
  const $=id=>document.getElementById(id);
  const home=$("homeScreen"),screen=$("novaOnlineScreen"),board=$("novaOnlineBoard");
  if(!net||!home||!screen||!board)return;
@@ -26,6 +26,7 @@
   board.replaceChildren(...buttons);
  }
  let snapshot=null,selected=null,request=null,retry=0,reconnect=0,timeout=0,busy=false,seen=false;
+ let duckDraft=null;
  let lastTrigger=null,drag=null,suppressTap=0,awaiting=null;
  const variantSelect=$("onlineVariant"),pocketsBySide={white:$("onlinePocketsWhite"),black:$("onlinePocketsBlack")};
  const preference="schachnova.online.variant.v1",pocketPieces="PNBRQ";
@@ -163,16 +164,16 @@
  function open(trigger){
   if(!screen.hidden)return;
   lastTrigger=trigger;home.hidden=true;screen.hidden=false;
-  snapshot=null;seen=false;selected=null;request=null;
+  snapshot=null;seen=false;selected=null;duckDraft=null;request=null;
   pending(false);mode(false);
   $("novaOnlineResume").hidden=!saved();
-  prefillFromHash();net.discover();
+  updateVariants();prefillFromHash();net.discover();
   status($("novaOnlineJoinCode").value?"Einladung bereit. Tritt mit dem Code bei.":"Wähle eine Variante oder tritt mit einem Einladungscode oder Browser-Link bei.");
   $("novaOnlineBack").focus();
  }
  function close(){
   if(screen.hidden)return false;
-  clearTimeout(reconnect);pending(false);snapshot=null;seen=false;request=null;selected=null;
+  clearTimeout(reconnect);pending(false);snapshot=null;seen=false;request=null;selected=null;duckDraft=null;
   closePromotion(); $("novaOnlineResignConfirm").hidden=true;
   net.disconnect();screen.hidden=true;home.hidden=false;
   lastTrigger?.focus();return true;
@@ -181,28 +182,32 @@
  function render(){
   if(!snapshot)return;
   const s=snapshot,last=net.moveSquares(s.moves.at(-1)),legal=(!busy&&net.state.connected)?s.legalMoves:[];
-  const choices=new Set(legal.map(net.moveSquares).filter(([from])=>from===selected).map(([,to])=>to));
+  const staged=s.variant==="duck"&&duckDraft&&duckDraft.revision===s.revision&&!busy&&net.state.connected?duckDraft:null;
+  const choices=staged?new Set(staged.targets):new Set(legal.map(net.moveSquares).filter(([from])=>from===selected).map(([,to])=>to));
   const g=net.variantInfo(s.variant);
   sizeBoard(g);
   renderPockets(s,legal);
   buttons.forEach((b,j)=>{
    const i=s.role==="black"?buttons.length-j-1:j;
-   const f=s.board[i],square=format.square(i,g),colored=f!==".",team=f===f.toUpperCase()?"w":"b";
+   const square=format.square(i,g),f=s.duckSquare===square?"*":(staged?.preview??s.board)[i];
+   const marker=f==="*",colored=f!=="."&&!marker,team=f===f.toUpperCase()?"w":"b";
    b.dataset.square=square;
    const cls="sq "+((Math.floor(i/g.width)+i%g.width)%2===0?"light":"dark")+
-    (last.includes(square)?" lastmove":"")+
-    (selected===square?" selected":"")+(choices.has(square)?" target":"");
+    ((staged?[...net.moveSquares(staged.piece)]:last).includes(square)?" lastmove":"")+
+    (selected===square?" selected":"")+(choices.has(square)?" target":"")+(staged&&choices.has(square)?" duck-target":"");
    if(b.className!==cls)b.className=cls;
    const castlingTarget=choices.has(square)&&net.variantInfo(s.variant)?.castling960&&selected&&
     f.toLowerCase()==="r"&&s.board[format.index(selected,g)]?.toLowerCase()==="k";
    const dropTarget=choices.has(square)&&selected?.endsWith("@");
-   const label=square+(colored?", "+pieceNames[f.toLowerCase()]+(team==="w"?" Weiß":" Schwarz"):", leer")+
-    (castlingTarget?" · Rochade":dropTarget?" · Einsetzfeld":"");
+   const label=square+(marker?", Ente":colored?", "+pieceNames[f.toLowerCase()]+(team==="w"?" Weiß":" Schwarz"):", leer")+
+    (castlingTarget?" · Rochade":dropTarget?" · Einsetzfeld":staged?.targets.includes(square)?" · Ente hierher setzen":staged?.to===square?" · Zug abbrechen":"");
    if(b.getAttribute("aria-label")!==label)b.setAttribute("aria-label",label);
    b.setAttribute("aria-pressed",String(selected===square));
    if(b.dataset.piece!==f){
     b.dataset.piece=f;b.replaceChildren();
-    if(colored){
+    if(marker){
+     const token=document.createElement("span");token.className="nova-online-duck";token.textContent="🦆";token.setAttribute("aria-hidden","true");b.append(token);
+    }else if(colored){
      const img=document.createElement("img");img.className="piece-img";img.alt="";img.draggable=false;
      img.src="pieces/"+team+f.toUpperCase()+".svg";b.append(img);
     }
@@ -221,6 +226,7 @@
   if($("onlineShare"))$("onlineShare").hidden=s.status!=="waiting";
   if(!net.state.connected)return;
   if(s.status==="waiting")status("Warte auf deinen Mitspieler. Teile den Browser-Link oder den Einladungscode.");
+  else if(staged)status("Setze die Ente auf ein markiertes Feld. Tippe auf die gezogene Figur, um abzubrechen.");
   else if(active)status(s.online[s.role==="white"?"black":"white"]===false?
     (s.turn===s.role?"Gegner offline. Du kannst deinen Zug machen.":"Gegner offline. Warte auf die Wiederverbindung."):
     (s.turn===s.role?"Du bist am Zug.":"Dein Mitspieler ist am Zug."));
@@ -230,15 +236,24 @@
    const reasons={third_check:"durch das dritte Schach",fifth_check:"durch das fünfte Schach",
     no_pieces:"ohne eigene Figuren",no_legal_moves:"ohne weiteren legalen Zug",hill_reached:"mit dem König im Zentrum",
     king_exploded:"durch Explosion des Königs",horde_eliminated:"durch Ausschalten der Horde",
-    finish_reached:"durch Erreichen der Ziellinie"};
+    finish_reached:"durch Erreichen der Ziellinie",duck_king_capture:"durch Schlagen des Königs",duck_fowling:"ohne legalen Figuren-Zug"};
    const reason=s.status==="checkmate"?"durch Schachmatt":s.status==="resigned"?"durch Aufgabe":reasons[s.reason]||"nach der Variantenregel";
    status((s.winner===s.role?"Du gewinnst":"Du verlierst")+" "+reason+".");
   }
  }
+ function submitMove(uci){
+  selected=null;duckDraft=null;
+  try{net.move(uci);waitForState();}catch(e){status(e.message);}
+ }
  function move(uci){
   if(!snapshot?.legalMoves.includes(uci)||busy||!net.state.connected)return;
-  selected=null;
-  try{net.move(uci);waitForState();}catch(e){status(e.message);}
+  if(snapshot.variant!=="duck"){submitMove(uci);return;}
+  const mask=snapshot.duckTargets?.[uci];
+  if(mask===duck.zero){submitMove(uci);return;} // a king capture needs no duck placement
+  const targets=duck.unpack(mask),preview=duck.preview(snapshot.duckState,uci);
+  if(!targets?.length||!preview){status("Entenzug nicht lesbar. Bitte verbinde dich erneut.");return;}
+  duckDraft={piece:uci,targets,preview,revision:snapshot.revision,to:net.moveSquares(uci)[1]};
+  selected=null;render();
  }
  function waitForState(){
   awaiting=(snapshot?.revision??0)+1;pending(true);render();
@@ -247,6 +262,11 @@
  function choose(square){
   if(performance.now()<suppressTap||busy||!snapshot||!net.state.connected)return;
   const legal=snapshot.legalMoves;
+  if(duckDraft){
+   if(duckDraft.revision!==snapshot.revision||square===duckDraft.to){duckDraft=null;selected=null;render();return;}
+   if(duckDraft.targets.includes(square))submitMove(duckDraft.piece+","+square);
+   return;
+  }
   if(selected===square){selected=null;render();return;}
   const options=legal.filter(m=>{
    const [source,target]=net.moveSquares(m);return source===selected&&target===square;
@@ -269,7 +289,7 @@
  }
  function defaultLeave(){
   pending(false);request=null;selected=null;retry=0;clearTimeout(reconnect);net.disconnect();mode(false);
-  snapshot=null;seen=false;store(null);net.discover();status("Erstelle eine neue Partie oder tritt mit Code bei.");
+  snapshot=null;seen=false;duckDraft=null;store(null);net.discover();status("Erstelle eine neue Partie oder tritt mit Code bei.");
  }
  net.subscribe(event=>{
   if(screen.hidden)return;
@@ -281,25 +301,32 @@
    mode(true);$("novaOnlineRoom").scrollIntoView({block:"start"});status("Spielstand wird geladen …");
   }else if(event.type==="state"){
    if(snapshot&&snapshot.revision!==event.revision)closePromotion();
-   if(!seen||snapshot?.revision!==event.revision){selected=null;seen=true;}
+   if(!seen||snapshot?.revision!==event.revision){selected=null;duckDraft=null;seen=true;}
    snapshot=event;retry=0;if(awaiting===null||event.revision>=awaiting)pending(false);render();
   }else if(event.type==="rejected"){
    pending(false);
    // Only a rejection of the saved seat, not a bad invitation entered
    // while in the lobby, should remove the private resume token.
    if(event.code==="expired"||event.code==="resume_failed"){
-    clearTimeout(reconnect);request=null;snapshot=null;seen=false;selected=null;
+    clearTimeout(reconnect);request=null;snapshot=null;seen=false;selected=null;duckDraft=null;
     closePromotion();net.disconnect();store(null);mode(false);net.discover();
    }
    render();status(event.reason);
   }else if(event.type==="disconnected"){
-   pending(false);selected=null;closePromotion();render();
+   pending(false);selected=null;duckDraft=null;closePromotion();render();
    if(snapshot&&saved()&&retry<3){
     status("Verbindung unterbrochen. Versuche erneut zu verbinden …");
     clearTimeout(reconnect);reconnect=setTimeout(()=>{retry++;resume(true);},[900,2200,5000][retry]);
    }else status("Verbindung unterbrochen. Versuche es erneut.");
   }else if(event.type==="error"&&!snapshot){status("Spielserver wird geweckt oder ist momentan nicht erreichbar …");}
  });
+ window.SchachNovaOpenOnlineVariant=(id,trigger)=>{
+  if(!net.validVariant(id)||!screen.hidden)return false;
+  try{localStorage.setItem(preference,id);}catch{}
+  open(trigger);
+  variantSelect.value=id;
+  return true;
+ };
  $("novaOnlineBack").onclick=close;
  $("novaOnlineCreate").onclick=()=>{
   const variant=variantSelect?.value||"standard",side=$("novaOnlineColor").value;
@@ -336,7 +363,7 @@
  // Pointer motion supplements tap-to-move; server validation is still required.
  board.addEventListener("pointerdown",e=>{
   const square=e.target.closest("[data-square]")?.dataset.square;
-  if(e.button===0&&snapshot?.legalMoves.some(m=>net.moveSquares(m)[0]===square))drag={id:e.pointerId,x:e.clientX,y:e.clientY,square};
+  if(!duckDraft&&e.button===0&&snapshot?.legalMoves.some(m=>net.moveSquares(m)[0]===square))drag={id:e.pointerId,x:e.clientX,y:e.clientY,square};
  });
  board.addEventListener("pointercancel",()=>{drag=null;});
  board.addEventListener("pointerup",e=>{
@@ -355,6 +382,7 @@
  window.schachNovaGoBack=function(){
   if(!screen.hidden){
    if($("novaOnlinePromotion").open){closePromotion();return true;}
+   if(duckDraft){duckDraft=null;selected=null;render();return true;}
    if(window.SchachNovaLocalFullscreen?.back?.())return true;
    if($("novaOnlineResignConfirm").hidden===false){$("novaOnlineResignConfirm").hidden=true;return true;}
    return close();

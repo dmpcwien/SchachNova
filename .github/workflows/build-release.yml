@@ -2,7 +2,7 @@ name: Build SchachNova signed release APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, schachnova-1.1-fertig, schachnova-online-1.2, schachnova-variants-1.3, schachnova-variants-1.3.1, schachnova-geometry-1.3.2]
+    branches: [main, schachnova-1.1-fertig, schachnova-online-1.2, schachnova-variants-1.3, schachnova-variants-1.3.1, schachnova-geometry-1.3.2, schachnova-duck-1.3.3]
     tags: ['v*']
 permissions:
   contents: read
@@ -110,6 +110,9 @@ jobs:
           export CHROMIUM_PATH=$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           python tests/board-fullscreen.browser.py
           python tests/duck-game.browser.py
+          python tests/duck-bot.browser.py
+          python tests/duck-bot-pc.browser.py
+          python tests/online-duck.browser.py
           python tests/bughouse.browser.py
           python tests/online-game.browser.py
           CHESS_TEST_EXPANDED=1 python tests/online-cross-platform.browser.py
@@ -151,6 +154,8 @@ jobs:
           grep -F "package: name='at.schachnova.app'" "$RUNNER_TEMP/chess-package.txt"
           grep -F 'advanced-variants-engine/ffish.wasm' <(unzip -Z1 "$APK")
           grep -F 'assets/online-board-format.js' <(unzip -Z1 "$APK")
+          grep -F 'assets/online-duck-format.js' <(unzip -Z1 "$APK")
+          grep -F 'assets/duck-bot.js' <(unzip -Z1 "$APK")
           grep -F 'assets/online-client.js' <(unzip -Z1 "$APK")
           grep -F 'assets/variant-bot.js' <(unzip -Z1 "$APK")
           grep -F 'assets/advanced-variants-engine/ffish-browser.js' <(unzip -Z1 "$APK")

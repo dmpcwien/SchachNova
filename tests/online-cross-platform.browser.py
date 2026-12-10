@@ -132,7 +132,7 @@ try:
   if os.environ.get("CHESS_TEST_EXPANDED"):
    for mode,label in [('antichess','Räuberschach'),('fivecheck','Fünf-Schach')]:
     phone.locator('#novaOnlineNew').click()
-    expect(phone.locator('#onlineVariant option')).to_have_count(16)
+    expect(phone.locator('#onlineVariant option')).to_have_count(17)
     phone.locator('#onlineVariant').select_option(mode)
     phone.locator('#novaOnlineColor').select_option('white')
     phone.locator('#novaOnlineCreate').click()

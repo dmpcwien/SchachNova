@@ -4,6 +4,7 @@ import test from 'node:test';
 import { WebSocket } from 'ws';
 import { makeServer } from '../server.js';
 import { ONLINE_VARIANTS } from '../rules.js';
+import duck from '../../app/src/main/assets/online-duck-format.js';
 
 async function fixture(t, options) {
   const { server, close } = makeServer(options);
@@ -251,12 +252,12 @@ test('stored variant is authoritative for each invitation, including old standar
   const rooms = await Promise.all(ONLINE_VARIANTS.map(async variant => {
     const white = await connect();
     const black = await connect();
-    white.send({ type: 'create', variant, color: 'white', boardFormat: 'rect-v1', fen: 'not accepted from clients' });
+    white.send({ type: 'create', variant, color: 'white', boardFormat: 'rect-v1', duckFormat:'duck-v1', fen: 'not accepted from clients' });
     const joined = await white.get('joined');
     assert.equal(joined.variant, variant);
     black.send({ type: 'join', room: joined.room, variant: variant === 'standard' ? 'atomic' : 'standard' });
     assert.equal((await black.get('rejected')).code, 'variant_mismatch');
-    black.send({ type: 'join', room: joined.room, boardFormat: 'rect-v1' });
+    black.send({ type: 'join', room: joined.room, boardFormat: 'rect-v1', duckFormat:'duck-v1' });
     const joinedB = await black.get('joined');
     assert.equal(joinedB.variant, variant);
     const [whiteState, blackState] = await Promise.all([
@@ -272,7 +273,8 @@ test('stored variant is authoritative for each invitation, including old standar
   }));
   assert.equal(new Set(rooms.map(room => room.room)).size, ONLINE_VARIANTS.length);
   await Promise.all(rooms.map(async ({ white, black, room, variant, state }) => {
-    const uci = state.legalMoves[0];
+    const primary = state.legalMoves[0];
+    const uci = variant === 'duck' ? primary+','+duck.unpack(state.duckTargets[primary])[0] : primary;
     white.send({ type: 'move', room, revision: 0, uci });
     const moved = await black.get('state', m => m.revision === 1);
     assert.equal(moved.variant, variant);
@@ -363,7 +365,7 @@ test('server reports only authoritative room modes; legacy clients ignore extra 
   assert.equal(catalog.version, 1);
   assert.deepEqual(catalog.variants.map(item => item.id), ONLINE_VARIANTS);
   assert.ok(catalog.variants.every(item => item.width >= 6 && item.height >= 6 &&
-    item.notation === 'uci' && ['PNBRQK','PNBRQKAC','PNRQK'].includes(item.symbols)));
+    (item.notation === 'uci' || item.id === 'duck' && item.notation === 'uci-duck') && ['PNBRQK','PNBRQKAC','PNRQK'].includes(item.symbols)));
   assert.equal(catalog.variants.find(item => item.id === 'crazyhouse').reserves, true);
   a.send({type:'create',color:'white'});
   assert.equal((await a.get('joined')).variant, 'standard');
@@ -407,4 +409,50 @@ test('older clients cannot reserve an unrepresentable new board; updated guests 
   current.send({type:'resume',room,token,boardFormat:'rect-v1'});
   assert.equal((await current.get('joined')).role,'white');
   assert.equal((await current.get('state')).fen,moved.fen);
+});
+
+test('Duck Chess seats require protocol agreement and only full compound turns mutate the room', async t => {
+  const { connect } = await fixture(t);
+  const white = await connect(), black = await connect(), old = await connect();
+  old.send({ type:'create', variant:'duck', color:'white' });
+  assert.equal((await old.get('rejected')).code, 'client_update_required');
+  white.send({ type:'create', variant:'duck', color:'white', duckFormat:'duck-v1' });
+  const a = await white.get('joined');
+  old.send({ type:'join', room:a.room, boardFormat:'rect-v1' });
+  assert.equal((await old.get('rejected')).code, 'client_update_required');
+  black.send({ type:'join', room:a.room, duckFormat:'duck-v1' });
+  assert.equal((await black.get('joined')).variant, 'duck');
+  const start = await white.get('state', m => m.status === 'playing');
+  const guest = await black.get('state', m => m.status === 'playing');
+  assert.equal(start.legalMoves.length, 20);
+  assert.equal(Object.keys(start.duckTargets).length,20);
+  assert.equal(Object.values(start.duckTargets).reduce((n,m)=>n+duck.unpack(m).length,0),640);
+  assert.ok(JSON.stringify(start).length < 2000, 'compound wire remains compact');
+  assert.equal(start.duckSquare, null);
+  assert.deepEqual(guest.duckTargets, {});
+  for (const uci of ['e2e4','e2e4,e4','e2e4,a1']) {
+    white.send({ type:'move', room:a.room, uci, revision:0 });
+    assert.equal((await white.get('rejected')).code,'illegal_move');
+  }
+  black.send({ type:'move', room:a.room, uci:'e7e5,d5', revision:0 });
+  assert.equal((await black.get('rejected')).code,'out_of_turn');
+  white.send({ type:'move', room:a.room, uci:'e2e4,d5', revision:0 });
+  const moved = await black.get('state', m=>m.revision===1);
+  assert.equal(moved.fen,'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1');
+  assert.equal(moved.duckSquare,'d5');
+  assert.deepEqual(moved.moves,['e2e4,d5']);
+  white.send({ type:'move', room:a.room, uci:'e2e4,d5', revision:0 });
+  assert.equal((await white.get('rejected')).code,'stale_revision');
+  black.send({ type:'move', room:a.room, uci:'d7d6,d5', revision:1 });
+  assert.equal((await black.get('rejected')).code,'illegal_move');
+  await white.close();
+  old.send({ type:'resume', room:a.room, token:a.token });
+  assert.equal((await old.get('rejected')).code,'client_update_required');
+  old.send({ type:'resume', room:a.room, token:a.token, duckFormat:'duck-v1' });
+  assert.equal((await old.get('joined')).revision,1);
+  assert.equal((await old.get('state')).duckSquare,'d5');
+  black.send({ type:'move', room:a.room, uci:'d7d6,e3', revision:1 });
+  const resumed=await old.get('state',m=>m.revision===2);
+  assert.equal(resumed.duckSquare,'e3');
+  assert.deepEqual(resumed.moves,['e2e4,d5','d7d6,e3']);
 });

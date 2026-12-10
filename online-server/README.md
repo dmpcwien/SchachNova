@@ -109,3 +109,22 @@ Wiederverbinden in den beiden neuen Varianten erfordern `boardFormat: "rect-v1"`
 Damit kann ein älterer Client keinen Platz in einem Raum belegen, dessen Brett
 er nicht anzeigen kann. PC und Android verwenden dieselbe Darstellung und
 denselben Decoder; Züge werden ausschließlich vom Server freigegeben.
+
+
+### Entenschach online
+
+Beide Clients müssen `duckFormat: "duck-v1"` beim Erstellen, Beitreten oder
+Wiederverbinden melden. Auf dem Bildschirm zieht man erst die Figur und setzt
+dann die Ente. Bis beide Teile feststehen, bleibt der Serverzustand unverändert.
+Ein vollständiger Zug ist zum Beispiel `e2e4,d5`. Beim Königsschlag entfällt das
+Setzen der Ente. Wer keinen legalen Figuren-Zug mehr hat, gewinnt. Die Ente ist
+kein angreifbarer Spielstein, sondern blockiert ihr Feld. Server und lokales
+Entenschach verwenden dieselbe SchachNova-Regeldatei nach Tim Paulden.
+
+Im Zugrecht sendet der Server pro Figuren-Zug eine kompakte 64-Bit-Maske für
+die Entenfelder, statt alle Kombinationen aufzulisten. Der Nullwert bezeichnet
+einen sofortigen Königsschlag. Beim Verbindungsabbruch bleibt nur der letzte
+vollständige Zug erhalten. Das Standardprotokoll bleibt unverändert.
+
+Test mit echtem Server und zwei Browserprofilen:
+`CHROMIUM_PATH=/pfad/zu/chromium python tests/online-duck.browser.py`.

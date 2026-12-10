@@ -1,7 +1,7 @@
 /* Local Duck Chess never mutates the ordinary game, online room or clock. */
 (function(){
  "use strict";
- const rules=window.SchachNovaDuckRules,home=document.getElementById("homeScreen");
+ const rules=window.SchachNovaDuckRules,bot=window.SchachNovaDuckBot,home=document.getElementById("homeScreen");
  if(!rules||!home)return;
  const q=id=>document.getElementById(id);
  const screen=document.createElement("section");
@@ -10,7 +10,7 @@
  screen.setAttribute("aria-label","Entenschach");
  screen.innerHTML=`
  <header class="duck-top"><button type="button" id="duckClose">← Menü</button>
- <h2>Entenschach</h2><button type="button" id="duckFullscreen" class="local-fullscreen-toggle">⛶ Vollbild</button></header>
+ <h2 id="duckTitle">Entenschach</h2><button type="button" id="duckFullscreen" class="local-fullscreen-toggle">⛶ Vollbild</button></header>
  <p id="duckStatus" role="status" aria-live="polite"></p>
  <div id="duckBoard" class="board" role="group" aria-label="Entenschachbrett"></div>
  <div class="duck-controls"><button type="button" id="duckUndo">Zug zurück</button>
@@ -25,7 +25,9 @@
  <button type="button" data-duck-promote="n">Springer</button>
  <button type="button" id="duckPromotionCancel">Abbrechen</button></div></dialog>`;
  home.insertAdjacentElement("afterend",screen);
- const board=q("duckBoard"),dialog=q("duckPromotionDialog"),storage="schachnova.duck.v1";
+ const board=q("duckBoard"),dialog=q("duckPromotionDialog");
+ const pieceRoot=document.documentElement.dataset.schachnovaDuckPiecesRoot||"";
+ const storage=()=>againstBot?"schachnova.duck.bot.v1":"schachnova.duck.v1";
  const labels={k:"König",q:"Dame",r:"Turm",b:"Läufer",n:"Springer",p:"Bauer"};
  const name=side=>side===1?"Weiß":"Schwarz";
  const sprite={P:"pieces/wP.svg",N:"pieces/wN.svg",B:"pieces/wB.svg",R:"pieces/wR.svg",Q:"pieces/wQ.svg",K:"pieces/wK.svg",
@@ -33,6 +35,9 @@
  const MAX_ACTIONS=4000;
  let timeline=[rules.initial()],actions=[],flipped=false,selected=-1,promotions=[],trigger=null;
  let drag=null,suppressTapUntil=0;
+ let againstBot=false,botTimer=0,botGeneration=0,botError=false;
+ const BOT_SIDE=-1;
+ const botTurn=s=>againstBot&&!s.result&&s.turn===BOT_SIDE;
  const position=()=>timeline[timeline.length-1];
  function next(s,action){
   if(action?.type==="duck")return rules.placeDuck(s,action.to);
@@ -41,11 +46,11 @@
  }
  function save(){
   if(actions.length>MAX_ACTIONS)return;
-  try{localStorage.setItem(storage,JSON.stringify({actions,flipped}));}catch(_){}
+  try{localStorage.setItem(storage(),JSON.stringify({actions,flipped}));}catch(_){}
  }
  function restore(){
   try{
-   const stored=JSON.parse(localStorage.getItem(storage));
+   const stored=JSON.parse(localStorage.getItem(storage()));
    if(!Array.isArray(stored?.actions)||stored.actions.length>MAX_ACTIONS)return;
    for(const action of stored.actions){
     const state=next(position(),action);
@@ -57,7 +62,7 @@
  }
  function render(){
   const s=position(),phase=s.phase;
-  const targets=phase==="duck"?new Set(rules.placements(s)):new Set(selected===-1?[]:rules.moves(s,selected).map(m=>m.to));
+  const targets=botTurn(s)?new Set():phase==="duck"?new Set(rules.placements(s)):new Set(selected===-1?[]:rules.moves(s,selected).map(m=>m.to));
   const order=flipped?[...rules.squares].reverse():rules.squares;
   const focused=board.contains(document.activeElement)?document.activeElement?.dataset.square:null;
   board.replaceChildren(...order.map(i=>{
@@ -71,27 +76,62 @@
    if(i===s.duck){
     const duck=document.createElement("span");duck.textContent="🦆";duck.className="duck-marker";duck.setAttribute("aria-hidden","true");cell.append(duck);
    }else if(p!=="."){
-    const img=document.createElement("img");img.className="piece-img";img.src=sprite[p];img.alt="";img.draggable=false;cell.append(img);
+    const img=document.createElement("img");img.className="piece-img";img.src=pieceRoot+sprite[p];img.alt="";img.draggable=false;cell.append(img);
    }
    return cell;
   }));
   if(focused)board.querySelector(`[data-square="${focused}"]`)?.focus({preventScroll:true});
   q("duckStatus").textContent=s.result
    ?name(s.result.winner)+" gewinnt · "+(s.result.reason==="king"?"König geschlagen":"Kein legaler Zug")
-   :name(s.turn)+" · "+(phase==="duck"?"Ente auf ein freies Feld setzen":"Figur ziehen");
+   :botTurn(s)?(botError?"Bot-Zug fehlgeschlagen · Zug zurück oder neu starten":"Schwarz · Bot denkt …")
+    :name(s.turn)+" · "+(phase==="duck"?"Ente auf ein freies Feld setzen":"Figur ziehen");
+  board.dataset.botTurn=String(botTurn(s));
   board.dataset.phase=phase;
   q("duckUndo").disabled=actions.length===0;
  }
- function submit(action){
-  const state=next(position(),action);
-  if(!state)return;
-  // Keep the entire current game playable even when the persistent log is too large.
-  actions.push(action);timeline.push(state);selected=-1;
+ function cancelBot(){
+  if(botTimer)clearTimeout(botTimer);
+  botTimer=0;
+  botGeneration++;
+ }
+ function armBot(){
+  cancelBot();
+  const snapshot=position(),generation=botGeneration;
+  if(screen.hidden||!botTurn(snapshot)||snapshot.phase!=="piece")return;
+  botTimer=setTimeout(()=>{
+   botTimer=0;
+   if(generation!==botGeneration||screen.hidden||position()!==snapshot||!botTurn(snapshot))return;
+   try{
+    const choice=bot.chooseTurn(snapshot);
+    const completed=choice?bot.applyTurn(snapshot,choice):null;
+    if(!completed)throw Error("Kein vollständiger legaler Bot-Zug");
+    // Validate the entire turn before appending either of its actions. The
+    // timeline still contains both substates for deterministic replay/undo.
+    let cursor=snapshot;
+    const states=completed.actions.map(action=>{
+     cursor=next(cursor,action);
+     if(!cursor)throw Error("Ungültiger Bot-Zug");
+     return cursor;
+    });
+    commit(completed.actions,states);
+   }catch(error){botError=true;render();console.error("Entenschach-Bot:",error);}
+  },220);
+ }
+ function commit(steps,states){
+  const state=states[states.length-1];
+  actions.push(...steps);timeline.push(...states);selected=-1;
   save();render();
   if(state.result){
    window.SchachNovaLocalFullscreen?.close();
    q("duckStatus").focus({preventScroll:true});
   }
+ }
+ function submit(action){
+  if(screen.hidden||botTurn(position()))return;
+  const state=next(position(),action);
+  if(!state)return;
+  commit([action],[state]);
+  armBot();
  }
  function closePromotion(){
   if(!dialog.open)return false;
@@ -102,6 +142,7 @@
  }
  function choose(i){
   const s=position();
+  if(botTurn(s))return;
   if(s.phase==="duck"){submit({type:"duck",to:i});return;}
   if(s.phase!=="piece"||dialog.open)return;
   const moves=selected===-1?[]:rules.moves(s,selected).filter(m=>m.to===i);
@@ -118,7 +159,7 @@
  });
  board.addEventListener("pointerdown",event=>{
   const from=rules.index(event.target.closest("[data-square]")?.dataset.square);
-  if(event.button===0&&rules.moves(position(),from).length)drag={id:event.pointerId,from,x:event.clientX,y:event.clientY};
+  if(!botTurn(position())&&event.button===0&&rules.moves(position(),from).length)drag={id:event.pointerId,from,x:event.clientX,y:event.clientY};
  });
  board.addEventListener("pointercancel",()=>{drag=null;});
  board.addEventListener("pointerup",event=>{
@@ -135,15 +176,22 @@
   closePromotion();if(move)submit({type:"piece",from:move.from,to:move.to,promotion:move.promotion});
  });
  q("duckPromotionCancel").onclick=closePromotion;
- function open(source){
+ function open(source,{vsBot=false}={}){
+  if(vsBot&&!bot)return false;
+  cancelBot();closePromotion();
+  againstBot=vsBot;botError=false;
+  timeline=[rules.initial()];actions=[];flipped=false;
+  restore();
   trigger=source||document.activeElement;
+  q("duckTitle").textContent=vsBot?"Entenschach · gegen Bot":"Entenschach";
   home.hidden=true;screen.hidden=false;selected=-1;render();q("duckClose").focus();
+  armBot();
   window.scrollTo(0,0);
   return true;
  }
  function close(){
   if(screen.hidden)return false;
-  closePromotion();window.SchachNovaLocalFullscreen?.close(false);
+  cancelBot();drag=null;closePromotion();window.SchachNovaLocalFullscreen?.close(false);
   screen.hidden=true;home.hidden=false;
   trigger?.focus({preventScroll:true});trigger=null;
   return true;
@@ -157,13 +205,22 @@
  q("duckFlip").onclick=()=>{flipped=!flipped;save();render();};
  q("duckUndo").onclick=()=>{
   // If the duck has been placed, undo both actions. A pending placement undoes only the piece move.
-  const count=actions[actions.length-1]?.type==="duck"?2:actions.length?1:0;
-  if(count){timeline.splice(-count);actions.splice(-count);selected=-1;save();render();}
+  if(!actions.length)return;
+  cancelBot();botError=false;drag=null;closePromotion();
+  let count=actions[actions.length-1]?.type==="duck"?2:1;
+  if(againstBot){
+   // Return to the previous point at which the person could choose a move,
+   // spanning the bot's full reply when it has already been played.
+   let i=timeline.length-2;
+   while(i>0&&(timeline[i].turn===BOT_SIDE||timeline[i].phase!=="piece"))i--;
+   count=timeline.length-1-i;
+  }
+  timeline.splice(-count);actions.splice(-count);selected=-1;save();render();
  };
  q("duckRestart").onclick=()=>{
   if(actions.length&&!window.confirm("Die aktuelle Entenschachpartie neu starten?"))return;
+  cancelBot();botError=false;drag=null;closePromotion();
   timeline=[rules.initial()];actions=[];selected=-1;save();render();
  };
- restore();
- window.SchachNovaDuck={open,close,back};
+ window.SchachNovaDuck={open,close,back,botAvailable:!!bot};
 })();
