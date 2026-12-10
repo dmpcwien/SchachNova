@@ -38,10 +38,7 @@
     const option = el("option", "", label, select); option.value = key;
   });
   const piece = (color, type) => {
-    const image = el("img");
-    image.src = "pieces/" + color + type + ".svg";
-    image.alt = ""; image.draggable = false;
-    return image;
+    return window.SchachNovaPieceAppearance.image(color,type);
   };
 
   let root, heading, status, lobby, resume, enter, preference, joinSeat, invite, inviteCode, inviteLink,
@@ -132,10 +129,22 @@
         failedMove = false;
         if (dialog.open) dialog.close();
       }
+      const api=window.SchachNovaMoveAnimator, prior=state;
+      const moves=IDS.flatMap(id=>{
+        const old=prior?.boards[id], now=m.boards[id], view=panes[id];
+        if(!api||!old||!view||now.revision!==old.revision+1||!now.lastMove||old.lastMove===now.lastMove)return [];
+        const map=b=>Object.fromEntries(Object.entries(b.cells).map(([sq,p])=>[sq,p.color==="w"?p.type:p.type.toLowerCase()]));
+        const [from,to]=now.lastMove.includes("@")?now.lastMove.split("@"):[now.lastMove.slice(0,2),now.lastMove.slice(2,4)];
+        const cell=sq=>view.cells[sq];
+        if(now.lastMove.includes("@"))return [{view,cell,reveal:to}];
+        const animation=api.capture(view.board,api.transitionSpecs(map(old),map(now),from,to),cell);
+        return animation?[{view,cell,animation}]:[];
+      });
       state = m; receivedAt = performance.now();
       if (!failedMove) note = "";
       if (["ended", "cancelled"].includes(state.status)) save(null);
       render();
+      for(const m of moves){api.play(m.animation);if(m.reveal)api.reveal(m.view.board,m.cell,[m.reveal]);}
     };
   }
   function disconnect() {

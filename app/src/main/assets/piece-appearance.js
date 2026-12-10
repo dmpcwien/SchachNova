@@ -4,6 +4,33 @@
 (function(){
  const symbols={K:"♚",Q:"♛",R:"♜",B:"♝",N:"♞",P:"♟"};
  const cache={};
+ const root=document.documentElement.dataset.schachnovaBot==="true"?"/play/":"";
+ const shape=/^([wb])([KQRBNPAC])$/;
+ function source(color,type){
+  const skin=document.body.dataset.pieceSkin||"silverblue", name=color+type;
+  if(!shape.test(name))return "";
+  if(!Object.hasOwn(symbols,type))return root+"pieces/"+name+".svg";
+  if(skin==="silverblue")return sculpted(color,type);
+  if(skin==="warmwood")return root+"neo-assets/warmwood/pieces/"+name+".svg";
+  if(skin==="mochi"||skin==="mellow")return root+"neo-assets/"+skin+"/pieces/"+name+".webp";
+  return root+"pieces/"+name+".svg";
+ }
+ function image(color,type,cls=""){
+  const img=document.createElement("img");
+  img.className="piece-img nova-variant-sprite"+(cls?" "+cls:"");img.alt="";img.draggable=false;
+  img.dataset.novaOriginal="pieces/"+color+type+".svg";
+  img.dataset.novaSide=color;
+  img.src=source(color,type);
+  return img;
+ }
+ function duck(cls=""){
+  const node=document.createElement("img");
+  node.className="nova-variant-sprite nova-duck-sprite"+(cls?" "+cls:"");
+  node.src=root+"pieces/duck.svg";node.alt="";node.draggable=false;
+  return node;
+ }
+ window.SchachNovaPieceAppearance=Object.freeze({image,duck});
+
  function sculpted(color,type){
   const id=color+type;if(cache[id])return cache[id];
   const silver=color==="w",shine=silver?["#ffffff","#d7e5f6","#8197b4","#f4fbff","#607a9b"]:["#a5e8ff","#328fe6","#06316e","#4cb5ff","#001632"];
@@ -19,16 +46,15 @@
   return cache[id]='data:image/svg+xml;charset=UTF-8,'+encodeURIComponent(svg);
  }
  function refresh(){
-  const skin=document.body.dataset.pieceSkin;
-  document.querySelectorAll('img.piece-img, img.rect-piece-svg, img.rect-compound-svg-icon, img.review-piece, img.simultan-piece').forEach(img=>{
+  document.querySelectorAll('img.piece-img, img.rect-piece-svg, img.rect-compound-svg-icon, img.review-piece, img.simultan-piece, img.nova-variant-sprite').forEach(img=>{
    if(img.closest(".nova-motion-sprite"))return;
    const original=img.dataset.novaOriginal||img.getAttribute('src');
    if(!img.dataset.novaOriginal&&/^pieces\/[wb][KQRBNP]\.svg$/.test(original))img.dataset.novaOriginal=original;
    const path=img.dataset.novaOriginal;
    if(!path)return;
-   const match=/^pieces\/([wb])([KQRBNP])\.svg$/.exec(path);
+   const match=/^pieces\/([wb])([KQRBNPAC])\.svg$/.exec(path);
    if(!match)return;
-   const wanted=skin==="silverblue"?sculpted(match[1],match[2]):skin==="warmwood"?`neo-assets/warmwood/pieces/${match[1]}${match[2]}.svg`:skin==="mochi"||skin==="mellow"?`neo-assets/${skin}/pieces/${match[1]}${match[2]}.webp`:path;
+   const wanted=source(match[1],match[2]);
    if(img.getAttribute('src')!==wanted)img.setAttribute('src',wanted);
   });
  }
@@ -36,6 +62,7 @@
   const select=document.getElementById('novaPieceSkin');
   if(select)select.addEventListener('change',()=>requestAnimationFrame(refresh));
   new MutationObserver(()=>refresh()).observe(document.body,{childList:true,subtree:true});
+  new MutationObserver(()=>refresh()).observe(document.body,{attributes:true,attributeFilter:["data-piece-skin"]});
   refresh();
  });
 })();

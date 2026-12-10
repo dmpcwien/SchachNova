@@ -1,0 +1,17 @@
+/* Extra boards share standard piece artwork. Sizing stays relative to each square. */
+:is(.nv-square,.bh-board button,.tn-board button,#duckBoard .sq,#novaOnlineBoard .sq) > .nova-variant-sprite {
+ display:block;width:96%;height:96%;max-width:96%;max-height:96%;object-fit:contain;pointer-events:none;
+ filter:drop-shadow(0 1px 1px #081c35a6) drop-shadow(0 3px 2px #07152880);
+}
+body[data-piece-skin="silverblue"] .nova-variant-sprite[data-nova-side="w"],
+body:not([data-piece-skin]) .nova-variant-sprite[data-nova-side="w"] {filter:grayscale(1) brightness(1.35) contrast(1.5) drop-shadow(0 2px 2px #001735)}
+body[data-piece-skin="silverblue"] .nova-variant-sprite[data-nova-side="b"],
+body:not([data-piece-skin]) .nova-variant-sprite[data-nova-side="b"] {filter:sepia(1) saturate(5) hue-rotate(166deg) brightness(.68) contrast(1.6) drop-shadow(0 2px 2px #001735)}
+.nv-pocket .nova-variant-sprite {height:1.55em;width:1.55em;object-fit:contain;vertical-align:middle}
+.nv-piece.nova-special {width:75%;height:75%;border-radius:50%;background:radial-gradient(at 25% 18%,#fff,#a9bacc 72%,#556c88);color:#152943;border:1px solid #3b536e;text-shadow:0 1px #f4fbff}
+.nv-piece.nova-special.nv-b {background:radial-gradient(at 28% 12%,#77b6ed,#173969 73%,#091930);color:#f3faff;border-color:#152744;text-shadow:0 1px #001632}
+.nv-piece-wrap {position:relative;display:grid;place-items:center;width:100%;height:100%;pointer-events:none}
+.nv-piece-wrap .nova-variant-sprite {width:96%;height:96%;object-fit:contain}
+.nv-promotion-badge {position:absolute;right:5%;top:5%;font:bold .62rem/1 system-ui;background:#172b44;color:#fff4b8;border-radius:4px;padding:.13em .2em}
+#nvPockets .nv-pocket {display:inline-flex;align-items:center;justify-content:center;gap:.22rem}
+#nvPockets .nv-pocket > :is(img,.nova-special,.nv-piece-wrap) {width:27px!important;height:27px!important;max-width:27px!important;max-height:27px!important;flex:0 0 27px;font-size:1.04rem}

@@ -128,6 +128,23 @@
     const [icon, ...name] = label.split(" ");
     return { icon: (piece.startsWith("+") ? "+" : "") + icon, name: name.join(" ") + (piece.startsWith("+") ? " (befördert)" : "") };
   }
+  function visual(piece) {
+    const kind=keyOf(piece), color=colorOf(piece), skin=root.SchachNovaPieceAppearance;
+    const localArt={
+      xiangqi:"KABPRNC",janggi:"KABPRNC",shogi:"GSL",minishogi:"GSL",euroshogi:"GSL",
+      makruk:"MSF",cambodian:"MSF",shatranj:"QB",chaturanga:"QB"
+    };
+    const ordinary=!localArt[id]?.includes(kind)&&!(id==="knightmate"&&kind==="K")&&!(id==="shako"&&kind==="C")&&!(id==="amazon"&&kind==="A");
+    if (skin&&ordinary&&/^[PNBRQKACJ]$/.test(kind)){
+      const icon=skin.image(color,kind==="J"?"A":kind);
+      if(!piece.startsWith("+"))return icon;
+      const wrap=elem("span","","nv-piece-wrap");
+      wrap.append(icon,elem("span","+","nv-promotion-badge"));
+      return wrap;
+    }
+    const node=elem("span",pieceInfo(piece).icon,"nv-piece nova-special "+side(color));
+    node.setAttribute("aria-hidden","true");return node;
+  }
   function elem(tag, text, cls) {
     const e = doc.createElement(tag);
     if (text) e.textContent = text;
@@ -154,6 +171,7 @@
   function close() {
     if (!screen || screen.hidden) return;
     if (pending) { dismissChoice(); render(); return; }
+    root.SchachNovaMoveAnimator?.cancel(get("nvBoard"));
     if (full) { setFull(false); return; }
     cancelBot();board.delete();
     board = null;
@@ -218,8 +236,19 @@
     get("nvChoice").hidden = true;
   }
   function play(move, fromBot=false) {
-    if(fromBot!==Boolean(isBotTurn())||claimed||board.isGameOver()||!choices(board.legalMoves()).includes(move.raw)||!board.push(move.raw))return;
-    moved.push(move.raw); selected = null; dismissChoice(); save(); render();scheduleBot();
+    if(fromBot!==Boolean(isBotTurn())||claimed||board.isGameOver()||!choices(board.legalMoves()).includes(move.raw))return;
+    const before=parseFen(board.fen(true)), surface=get("nvBoard"), animator=root.SchachNovaMoveAnimator;
+    if(!board.push(move.raw))return;
+    const after=parseFen(board.fen(true)), cell=sq=>surface.querySelector('[data-square="'+sq+'"]');
+    const map=rows=>Object.fromEntries(rows.flatMap((row,y)=>row.map((piece,x)=>[letters[x]+(rows.length-y),piece])));
+    const drop=move.from.endsWith("@");
+    const steps=drop?[{from:before.turn+move.from,to:move.to}]:animator?.transitionSpecs(map(before.rows),map(after.rows),move.from,move.to)||[];
+    const eligible=sq=>sq.endsWith("@")?get("nvPockets").querySelector('[data-pocket="'+sq+'"]'):cell(sq);
+    const motion=animator?.capture(surface,steps,eligible);
+    moved.push(move.raw); selected = null; dismissChoice(); save(); render();
+    animator?.play(motion);
+    if(drop&&!motion)animator?.reveal(surface,cell,[move.to]);
+    scheduleBot();
     if(!fromBot)get("nvBoard").querySelector('[data-square="' + move.to + '"]')?.focus({preventScroll:true});
   }
   function scheduleBot(){
@@ -322,7 +351,7 @@
       const figureName = figure ? playerName(colorOf(figure)) + " · " + pieceInfo(figure).name : "leer";
       e.setAttribute("aria-label", square + " · " + figureName + (isTarget ? " · legales Ziel" : ""));
       e.setAttribute("aria-pressed", String(selected === square));
-      if (figure) e.append(elem("span", pieceInfo(figure).icon, "nv-piece " + side(colorOf(figure))));
+      if (figure) e.append(visual(figure));
       if (y === height - 1 || x === 0) e.append(elem("span", y === height - 1 && x === 0 ? square : y === height - 1 ? letters[col] : String(height - row), "nv-coordinate"));
       squares.append(e);
     }
@@ -337,9 +366,10 @@
       if (!pieces.length) elements.append(elem("span", "–"));
       for (const p of new Set(pieces)) {
         const key = keyOf(p) + "@";
-        const b = button(pieceInfo(p).icon + " ×" + pieces.filter(c => c === p).length,
+        const b = button("",
           () => { dismissChoice(); selected = selected === key ? null : key; render();
             get("nvPockets").querySelector('[data-pocket="' + color + key + '"]')?.focus({preventScroll:true}); }, "nv-pocket");
+        b.append(visual(p),elem("span"," ×"+pieces.filter(c=>c===p).length));
         b.dataset.pocket = color + key;
         b.disabled = color !== turn || !targets.some(m => m.from === key);
         b.setAttribute("aria-label", playerName(color) + " · " + pieceInfo(p).name + " einsetzen");

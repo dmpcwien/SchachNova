@@ -27,12 +27,9 @@
  <button type="button" id="duckPromotionCancel">Abbrechen</button></div></dialog>`;
  home.insertAdjacentElement("afterend",screen);
  const board=q("duckBoard"),dialog=q("duckPromotionDialog");
- const pieceRoot=document.documentElement.dataset.schachnovaDuckPiecesRoot||"";
  const storage=()=>againstBot?"schachnova.duck.bot.v1":"schachnova.duck.v1";
  const labels={k:"König",q:"Dame",r:"Turm",b:"Läufer",n:"Springer",p:"Bauer"};
  const name=side=>side===1?"Weiß":"Schwarz";
- const sprite={P:"pieces/wP.svg",N:"pieces/wN.svg",B:"pieces/wB.svg",R:"pieces/wR.svg",Q:"pieces/wQ.svg",K:"pieces/wK.svg",
-  p:"pieces/bP.svg",n:"pieces/bN.svg",b:"pieces/bB.svg",r:"pieces/bR.svg",q:"pieces/bQ.svg",k:"pieces/bK.svg"};
  const MAX_ACTIONS=4000;
  let timeline=[rules.initial()],actions=[],flipped=false,selected=-1,promotions=[],trigger=null;
  let drag=null,suppressTapUntil=0;
@@ -86,9 +83,9 @@
    cell.classList.toggle("duck-target",targets.has(i));
    cell.classList.toggle("duck-last",s.last?.from===i||s.last?.to===i);
    if(i===s.duck){
-    const duck=document.createElement("span");duck.textContent="🦆";duck.className="duck-marker";duck.setAttribute("aria-hidden","true");cell.append(duck);
+    const duck=window.SchachNovaPieceAppearance.duck("duck-marker");duck.setAttribute("aria-hidden","true");cell.append(duck);
    }else if(p!=="."){
-    const img=document.createElement("img");img.className="piece-img";img.src=pieceRoot+sprite[p];img.alt="";img.draggable=false;cell.append(img);
+    cell.append(window.SchachNovaPieceAppearance.image(p===p.toUpperCase()?"w":"b",p.toUpperCase()));
    }
    return cell;
   }));
@@ -131,8 +128,28 @@
  }
  function commit(steps,states){
   const state=states[states.length-1];
+  const before=position(),api=window.SchachNovaMoveAnimator;
+  const cell=i=>board.querySelector('[data-square="'+rules.square(i)+'"]');
+  const motions=[];
+  for(const step of steps){
+   if(step.type==="duck"&&before.duck>=0)motions.push({from:before.duck,to:step.to});
+   if(step.type==="piece") {
+    const spec={from:step.from,to:step.to};
+    if(before.cells[step.to]!==".")spec.captureAt=step.to;
+    else if(before.cells[step.from].toLowerCase()==="p"&&(step.from&7)!==(step.to&7))
+      spec.captureAt=step.to+(before.turn===1?16:-16);
+    motions.push(spec);
+    if(before.cells[step.from].toLowerCase()==="k"&&Math.abs(step.from-step.to)===2)
+     motions.push({from:step.to>step.from?step.from+3:step.from-4,to:(step.to+step.from)/2});
+   }
+  }
+  const motion=api?.capture(board,motions,cell);
   actions.push(...steps);timeline.push(...states);selected=-1;
   save();render();
+  if(!state.result){
+   api?.play(motion);
+   if(before.duck<0&&state.duck>=0)api?.reveal(board,cell,[state.duck]);
+  }else api?.cancel(board);
   if(state.result){
    window.SchachNovaLocalFullscreen?.close();
    q("duckStatus").focus({preventScroll:true});
@@ -203,6 +220,7 @@
   return true;
  }
  function close(){
+  window.SchachNovaMoveAnimator?.cancel(board);
   if(screen.hidden)return false;
   cancelBot();drag=null;closePromotion();window.SchachNovaLocalFullscreen?.close(false);
   screen.hidden=true;home.hidden=false;

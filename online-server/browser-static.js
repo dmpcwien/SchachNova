@@ -16,6 +16,9 @@ const botAssets = new Map([
     ['/play/assets/advanced-variants-engine/' + file, [shared, 'advanced-variants-engine/' + file, type]]),
 ]);
 const assets = new Map([
+  ...['move-animator','piece-appearance'].map(name=>['/play/'+name+'.js',[shared,name+'.js','text/javascript; charset=utf-8']]),
+  ['/play/variant-piece-style.css',[shared,'variant-piece-style.css','text/css; charset=utf-8']],
+  ['/play/pieces/duck.svg',[shared,'pieces/duck.svg','image/svg+xml']],
   ['/play/online-rules-card.js', [shared, 'online-rules-card.js', 'text/javascript; charset=utf-8']],
   ['/play/online-rules-card.css', [shared, 'online-rules-card.css', 'text/css; charset=utf-8']],
   ['/play/tandem', [own, 'tandem.html', 'text/html; charset=utf-8']],
@@ -37,8 +40,12 @@ for (const color of ['w', 'b']) for (const piece of 'PNBRQKAC') {
   const file = 'pieces/' + color + piece + '.svg';
   assets.set('/play/' + file, [shared, file, 'image/svg+xml']);
 }
+for(const skin of ['warmwood','mochi','mellow']) for(const color of ['w','b']) for(const piece of 'PNBRQK'){
+  const ext=skin==='warmwood'?'svg':'webp', file='neo-assets/'+skin+'/pieces/'+color+piece+'.'+ext;
+  assets.set('/play/'+file,[shared,file,ext==='svg'?'image/svg+xml':'image/webp']);
+}
 const policy = [
-  "default-src 'none'", "script-src 'self'", "style-src 'self'", "img-src 'self'",
+  "default-src 'none'", "script-src 'self'", "style-src 'self'", "img-src 'self' data:",
   "connect-src 'self' wss://schachnova-play-wien.onrender.com",
   "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'",
 ].join('; ');

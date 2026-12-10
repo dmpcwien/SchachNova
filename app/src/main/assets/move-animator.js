@@ -9,7 +9,7 @@
 })(typeof window!=="undefined"?window:null,function(root){
  "use strict";
  const active=new WeakMap();
- const selector=".piece-img,.blind-disk,.review-piece,.simultan-piece,.rect-piece-svg,.rect-compound-svg";
+ const selector=".piece-img,.blind-disk,.review-piece,.simultan-piece,.rect-piece-svg,.rect-compound-svg,.nv-piece-wrap,.nv-piece,.nova-variant-sprite";
  const clamp=(min,v,max)=>Math.min(max,Math.max(min,v));
  function live(cell){return cell?.querySelector?.(selector)||null;}
  function freeze(original,copy){
@@ -56,11 +56,12 @@
    if(!origin.width||!destination.width)continue;
    const moving=cloneAt(source,origin,"piece");
    if(!moving)continue;
-   const victimSquare=spec.captureAt;
-   const victimCell=victimSquare===null||victimSquare===undefined?null:cellFor(victimSquare);
-   const victimNode=live(victimCell);
-   const victim=victimNode?cloneAt(victimNode,victimCell.getBoundingClientRect(),"captured"):null;
-   items.push({from:spec.from,to:spec.to,moving,victim,origin,destination,target:null,oldVisibility:null});
+   const victims=[...new Set([spec.captureAt,...(spec.fadeAt||[])])].flatMap(square=>{
+    const cell=square===null||square===undefined?null:cellFor(square),node=live(cell);
+    const clone=node?cloneAt(node,cell.getBoundingClientRect(),"captured"):null;
+    return clone?[clone]:[];
+   });
+   items.push({from:spec.from,to:spec.to,moving,victims,vanish:spec.vanish,origin,destination,target:null,oldVisibility:null});
   }
   if(!items.length)return null;
   const batch={board,items,cellFor,started:false,ended:false,animations:[],timer:null,resolve:null,promise:null,finish:null};
@@ -70,7 +71,7 @@
    if(batch.timer!==null){clearTimeout(batch.timer);batch.timer=null;}
    for(const a of batch.animations){try{a.cancel();}catch(_){}}
    for(const item of items){
-    item.moving.remove();item.victim?.remove();
+    item.moving.remove();for(const victim of item.victims)victim.remove();
     if(item.target&&item.target.isConnected&&item.oldVisibility){
      item.target.style.setProperty("visibility",item.oldVisibility.value,item.oldVisibility.priority);
     }else if(item.target&&item.target.isConnected){
@@ -110,10 +111,10 @@
     batch.animations.push(item.moving.animate([
      {transform:"translate3d(0,0,0) scale(1)",offset:0},
      {transform:"translate3d("+(dx*.55)+"px,"+(dy*.55)+"px,0) scale(1.018)",offset:.55},
-     {transform:"translate3d("+dx+"px,"+dy+"px,0) scale(1)",offset:1}
+     {transform:"translate3d("+dx+"px,"+dy+"px,0) scale(1)",opacity:item.vanish?0:1,offset:1}
     ],{duration,easing:"cubic-bezier(.25,.74,.26,1)",fill:"forwards"}));
-    if(item.victim&&typeof item.victim.animate==="function"){
-     batch.animations.push(item.victim.animate([
+    for(const victim of item.victims)if(typeof victim.animate==="function"){
+     batch.animations.push(victim.animate([
       {opacity:1,transform:"scale(1)",offset:0},
       {opacity:1,transform:"scale(1)",offset:.32},
       {opacity:0,transform:"scale(.83)",offset:1}
@@ -130,6 +131,52 @@
   }
   batch.timer=setTimeout(()=>batch.finish(),Math.max(...durs)+200);
   return batch.promise;
+ }
+ // Shared projection only. The rule engine/server has already accepted the move.
+ // Keep alternate rook destinations, off-square captures and extra figures
+ // out of the protocol: derive those visual steps from the two boards.
+ function transitionSpecs(before,after,from,to) {
+  const has=p=>p&&p!==".";
+  const type=p=>typeof p==="string"?p.replace(/[~+]/g,""):null;
+  if(!has(before[from])||typeof to!=="string")return [];
+  const original=type(before[from]), atTarget=type(before[to]);
+  const changes=s=>type(before[s])!==type(after[s]);
+  const king=original?.toLowerCase()==="k", ownRook=original==="K"?"R":"r";
+  const put=type(after[to]);
+  const steps=[];
+  let kingTo=to;
+  if(king&&atTarget===ownRook&&put!==original){
+   const landing=Object.keys(after).find(s=>s!==from&&type(after[s])===original&&changes(s));
+   if(landing)kingTo=landing;
+   else if(type(after[from])===original)kingTo=from;
+  }
+  if(from!==kingTo){
+   const stride={from,to:kingTo};
+   if(has(before[kingTo])&&!(king&&type(before[kingTo])===ownRook)&&before[kingTo]!=="*")stride.captureAt=kingTo;
+   if(original.toLowerCase()==="p"&&!has(before[to])&&from[0]!==to[0]){
+    const target=to[0]+from.slice(1), pawn=original==="P"?"p":"P";
+    if(type(before[target])===pawn&&!has(after[target]))stride.captureAt=target;
+   }
+   if(!has(after[kingTo])){
+    stride.vanish=true;
+    stride.fadeAt=Object.keys(before).filter(s=>s!==from&&s!==kingTo&&s!==stride.captureAt&&has(before[s])&&!has(after[s]));
+   }
+   steps.push(stride);
+  }
+  if(king){
+   const rookGone=Object.keys(before).filter(s=>type(before[s])===ownRook&&changes(s));
+   const rookCame=Object.keys(after).filter(s=>type(after[s])===ownRook&&changes(s));
+   if(rookGone.length===1&&rookCame.length===1)steps.push({from:rookGone[0],to:rookCame[0]});
+  }
+  return steps;
+ }
+ function reveal(board,cellFor,squares) {
+  if(root?.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches)return;
+  for(const name of squares) {
+   const node=live(cellFor(name));
+   if(node?.animate)node.animate([{opacity:.25,scale:.82},{opacity:1,scale:1}],
+       {duration:220,easing:"cubic-bezier(.25,.74,.26,1)"});
+  }
  }
  function standardMoves(m,before){
   if(!Array.isArray(m))return [];
@@ -152,5 +199,5 @@
   }
   return result;
  }
- return {capture,play,cancel,standardMoves};
+ return {capture,play,cancel,standardMoves,transitionSpecs,reveal};
 });

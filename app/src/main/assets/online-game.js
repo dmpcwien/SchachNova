@@ -63,9 +63,9 @@
   const heading=document.createElement("span");heading.className="nova-online-pocket-label";
   heading.textContent="Vorrat "+color(side);pocket.replaceChildren(heading);
   const items=Array.from(pocketPieces,piece=>{
-   const button=document.createElement("button"),img=document.createElement("img"),count=document.createElement("span");
+   const button=document.createElement("button"),img=window.SchachNovaPieceAppearance.image(side==="white"?"w":"b",piece),count=document.createElement("span");
    button.type="button";button.dataset.dropPiece=piece;button.className="nova-online-pocket-piece";
-   img.alt="";img.src="pieces/"+(side==="white"?"w":"b")+piece+".svg";button.append(img,count);pocket.append(button);
+   button.append(img,count);pocket.append(button);
    button.addEventListener("click",()=>choosePocket(side,piece));
    return {button,count,piece};
   });
@@ -183,6 +183,7 @@
   $("novaOnlineBack").focus();
  }
  function close(){
+  window.SchachNovaMoveAnimator?.cancel(board);
   if(screen.hidden)return false;
   clearTimeout(reconnect);pending(false);snapshot=null;seen=false;request=null;selected=null;duckDraft=null;
   closePromotion(); $("novaOnlineResignConfirm").hidden=true;
@@ -223,10 +224,9 @@
    if(b.dataset.piece!==f){
     b.dataset.piece=f;b.replaceChildren();
     if(marker){
-     const token=document.createElement("span");token.className="nova-online-duck";token.textContent="🦆";token.setAttribute("aria-hidden","true");b.append(token);
+     b.append(window.SchachNovaPieceAppearance.duck("nova-online-duck"));
     }else if(colored){
-     const img=document.createElement("img");img.className="piece-img";img.alt="";img.draggable=false;
-     img.src="pieces/"+team+(f.toLowerCase()==="j"?"A":f.toUpperCase())+".svg";b.append(img);
+     b.append(window.SchachNovaPieceAppearance.image(team,f.toLowerCase()==="j"?"A":f.toUpperCase()));
     }
    }
   });
@@ -263,9 +263,14 @@
  function submitMove(uci,placement=null){
   try{
    net.move(uci);
+   const api=window.SchachNovaMoveAnimator,oldDuck=snapshot.duckSquare;
+   const cell=sq=>buttons.find(button=>button.dataset.square===sq);
+   const motion=placement&&oldDuck?api?.capture(board,[{from:oldDuck,to:placement.square}],cell):null;
    duckPending=placement;
    selected=null;duckDraft=null;
    waitForState();
+   api?.play(motion);
+   if(placement&&!oldDuck)api?.reveal(board,cell,[placement.square]);
   }catch(e){status(e.message);}
  }
  function move(uci){
@@ -275,8 +280,12 @@
   if(mask===duck.zero){submitMove(uci);return;} // a king capture needs no duck placement
   const targets=duck.unpack(mask),preview=duck.preview(snapshot.duckState,uci);
   if(!targets?.length||!preview){status("Entenzug nicht lesbar. Bitte verbinde dich erneut.");return;}
-  duckDraft={piece:uci,targets,preview,revision:snapshot.revision,to:net.moveSquares(uci)[1]};
-  selected=null;render();
+  const api=window.SchachNovaMoveAnimator, g=net.variantInfo(snapshot.variant), [from,to]=net.moveSquares(uci);
+  const map=cells=>Object.fromEntries(cells.map((piece,i)=>[format.square(i,g),piece]));
+  const motion=api?.capture(board,api.transitionSpecs(map(snapshot.board),map(preview),from,to),
+    coord=>buttons.find(button=>button.dataset.square===coord));
+  duckDraft={piece:uci,targets,preview,revision:snapshot.revision,to};
+  selected=null;render();api?.play(motion);
  }
  function waitForState(){
   awaiting=(snapshot?.revision??0)+1;pending(true);render();
@@ -286,7 +295,7 @@
   if(performance.now()<suppressTap||busy||!snapshot||!net.state.connected)return;
   const legal=snapshot.legalMoves;
   if(duckDraft){
-   if(duckDraft.revision!==snapshot.revision||square===duckDraft.to){duckDraft=null;selected=null;render();return;}
+   if(duckDraft.revision!==snapshot.revision||square===duckDraft.to){window.SchachNovaMoveAnimator?.cancel(board);duckDraft=null;selected=null;render();return;}
    if(duckDraft.targets.includes(square))submitMove(duckDraft.piece+","+square,{
     room:snapshot.room,revision:duckDraft.revision,preview:duckDraft.preview,square
    });
@@ -327,11 +336,27 @@
    store({room:event.room,token:event.token});$("novaOnlineCode").value=event.room;fillInvite(event.room);
    mode(true);$("novaOnlineRoom").scrollIntoView({block:"start"});status("Spielstand wird geladen …");
   }else if(event.type==="state"){
+   const api=window.SchachNovaMoveAnimator,old=snapshot;
+   const cell=sq=>buttons.find(button=>button.dataset.square===sq);
+   let motion=null,reveal=[];
+   if(api&&old?.room===event.room&&old?.variant===event.variant&&old.role===event.role&&event.moves.length===old.moves.length+1){
+    const g=net.variantInfo(event.variant), raw=event.moves.at(-1), [from,to]=net.moveSquares(raw);
+    const map=state=>Object.fromEntries(state.board.map((piece,i)=>[format.square(i,g),piece]));
+    const pieces=event.variant==="duck"&&(duckDraft||duckPending)?[]:from?.endsWith("@")?[{from,to}]:api.transitionSpecs(map(old),map(event),from,to);
+    if(!duckPending&&event.duckSquare&&event.duckSquare!==old.duckSquare){
+     if(old.duckSquare)pieces.push({from:old.duckSquare,to:event.duckSquare});
+     else reveal.push(event.duckSquare);
+    }
+    const source=sq=>sq?.endsWith("@")?pocketViews[old.turn]?.items.find(item=>item.piece===sq[0])?.button:cell(sq);
+    motion=api.capture(board,pieces,source);
+    if(from?.endsWith("@")&&!motion)reveal.push(to);
+   }
    if(snapshot&&snapshot.revision!==event.revision)closePromotion();
    if(!seen||snapshot?.revision!==event.revision){selected=null;duckDraft=null;seen=true;}
    snapshot=event;retry=0;if(awaiting===null||event.revision>=awaiting)pending(false);render();
+   api?.play(motion);api?.reveal(board,cell,reveal);
   }else if(event.type==="rejected"){
-   pending(false);
+   window.SchachNovaMoveAnimator?.cancel(board);pending(false);
    // Only a rejection of the saved seat, not a bad invitation entered
    // while in the lobby, should remove the private resume token.
    if(event.code==="expired"||event.code==="resume_failed"){

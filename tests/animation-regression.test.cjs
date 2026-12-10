@@ -72,3 +72,14 @@ cells[1]={getBoundingClientRect(){return {left:75,top:20,width:64,height:64};},q
  assert.ok(body.added.every(el=>el.removed),"No sprite leaks");
  console.log("PASS shared source-first motion, actual piece styles, capture, castling, en passant, hide/restore, 8x8 and 10x8 hooks");
 })().catch(e=>{console.error(e);process.exitCode=1;});
+assert.deepEqual(api.transitionSpecs({e1:"K",h1:"R"},{g1:"K",f1:"R"},"e1","g1"),
+ [{from:"e1",to:"g1"},{from:"h1",to:"f1"}]);
+assert.deepEqual(api.transitionSpecs({b1:"K",g1:"R"},{g1:"K",f1:"R"},"b1","g1"),
+ [{from:"b1",to:"g1"},{from:"g1",to:"f1"}]);
+assert.deepEqual(api.transitionSpecs({g1:"K",h1:"R"},{g1:"K",f1:"R"},"g1","h1"),
+ [{from:"h1",to:"f1"}]);
+assert.deepEqual(api.transitionSpecs({e5:"P",d5:"p"},{d6:"P"},"e5","d6"),
+ [{from:"e5",to:"d6",captureAt:"d5"}]);
+assert.deepEqual(api.transitionSpecs({i9:"P",j10:"r"},{j10:"Q"},"i9","j10"),
+ [{from:"i9",to:"j10",captureAt:"j10"}]);
+assert.deepEqual(api.transitionSpecs({d4:"R"},{d4:"R"},"d4","d4"),[],"Passing must not look like a move");

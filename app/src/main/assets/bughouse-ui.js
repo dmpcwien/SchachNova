@@ -87,11 +87,7 @@
   }
 
   function pieceImage(piece) {
-    const img = document.createElement("img");
-    img.src = (pc ? "/play/" : "") + "pieces/" + piece.color + piece.type + ".svg";
-    img.alt = "";
-    img.draggable = false;
-    return img;
+    return window.SchachNovaPieceAppearance.image(piece.color,piece.type);
   }
 
   function leavePcFull(restoreFocus = true) {
@@ -316,9 +312,22 @@
       : move[1] !== "@" && move.startsWith(selection.square));
   }
 
+  let painted=null,paintedMatch=null;
   function render() {
     if (!match || screen.hidden) return;
     const state = match.state;
+    const old=paintedMatch===match?painted:null,api=window.SchachNovaMoveAnimator;
+    const motions=BOARDS.flatMap(id=>{
+      const before=old?.[id],after=state.boards[id],view=panes[id];
+      if(!api||!before||!after.lastMove||before.lastMove===after.lastMove)return [];
+      const cell=sq=>view.squares[sq];
+      if(after.lastMove.includes("@"))return [{view,cell,reveal:after.lastMove.split("@")[1]}];
+      const animation=api.capture(view.board,api.transitionSpecs(before.map,toMap(after.cells),after.lastMove.slice(0,2),after.lastMove.slice(2,4)),cell);
+      return animation?[{view,cell,animation}]:[];
+    });
+    function toMap(cells){return Object.fromEntries(Object.entries(cells).map(([sq,p])=>[sq,p.color==="w"?p.type:p.type.toLowerCase()]));}
+    paintedMatch=match;
+    painted=Object.fromEntries(BOARDS.map(id=>[id,{lastMove:state.boards[id].lastMove,map:toMap(state.boards[id].cells)}]));
     const mode = window.SchachNovaBughouseRules;
     status.textContent = describe(state);
     if (state.end && botMode) {
@@ -366,6 +375,7 @@
         token.setAttribute("aria-pressed", String(!token.disabled && selected?.drop === type));
       }
     }
+    for(const m of motions){api.play(m.animation);if(m.reveal)api.reveal(m.view.board,m.cell,[m.reveal]);}
   }
 
   function selectDrop(id, color, type) {

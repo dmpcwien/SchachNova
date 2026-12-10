@@ -50,6 +50,11 @@ try:
   invite = phone.locator('#onlineLink').input_value()
   assert invite == 'https://schachnova-play-wien.onrender.com/play#' + code
   desktop_ctx = b.new_context(ignore_https_errors=bool(os.environ.get("CHESS_TEST_PROXY")),viewport={"width":1280,"height":820})
+  desktop_ctx.add_init_script("""window.variantSlides=[];const old=Element.prototype.animate;
+  Element.prototype.animate=function(frames, opts){
+   if(this.classList.contains('nova-motion-sprite'))variantSlides.push({src:this.querySelector('img')?.src,easing:opts.easing});
+   return old.call(this,frames,opts);
+  };""")
   desktop = desktop_ctx.new_page()
   desktop.set_default_timeout(12000)
   errors = []
@@ -74,6 +79,10 @@ try:
    square(p,end).click()
   play(phone,'e2','e4')
   expect(square(desktop,'e4')).to_have_attribute('data-piece','P')
+  desktop.wait_for_function("variantSlides.some(x=>x.src?.startsWith('data:image/svg')&&x.easing==='cubic-bezier(.25,.74,.26,1)')")
+  assert square(desktop,'e4').locator('img').get_attribute('src')==square(phone,'e4').locator('img').get_attribute('src')
+  assert phone.evaluate("document.querySelectorAll('.nova-motion-sprite').length===0"),"reduced motion must not leave sprites"
+
   play(desktop,'d7','d5')
   expect(square(phone,'d5')).to_have_attribute('data-piece','p')
   play(phone,'e4','d5')
