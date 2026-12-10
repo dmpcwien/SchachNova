@@ -252,8 +252,11 @@
    snapshot=event;retry=0;if(awaiting===null||event.revision>=awaiting)pending(false);render();
   }else if(event.type==="rejected"){
    pending(false);
-   if(/expired|not_found|bad_token|invalid_token|resume/i.test(event.code)&&!snapshot){
-    store(null);mode(false);
+   // Only a rejection of the saved seat, not a bad invitation entered
+   // while in the lobby, should remove the private resume token.
+   if(event.code==="expired"||event.code==="resume_failed"){
+    clearTimeout(reconnect);request=null;snapshot=null;seen=false;selected=null;
+    closePromotion();net.disconnect();store(null);mode(false);net.discover();
    }
    render();status(event.reason);
   }else if(event.type==="disconnected"){

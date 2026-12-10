@@ -88,6 +88,10 @@ try:
   expect(phone.locator('#novaOnlineHeader')).to_be_visible()
   assert not errors, errors
   desktop.reload()
+  desktop.locator('#novaOnlineJoinCode').fill('0000000000')
+  desktop.locator('#novaOnlineJoin').click()
+  expect(desktop.locator('#novaOnlineStatus')).to_contain_text('Kein Spielraum')
+  expect(desktop.locator('#novaOnlineResume')).to_be_visible()
   desktop.locator('#novaOnlineResume').click()
   expect(square(desktop,'e4')).to_have_attribute('data-piece','P')
   desktop.locator('#novaOnlineResign').click()

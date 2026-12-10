@@ -42,7 +42,7 @@
   if(probing||connection)return;
   try{
    const ws=new WebSocket(socketEndpoint());
-   const probe={ws,timeout:setTimeout(()=>{if(probing===probe)closeProbe();},12000)};
+   const probe={ws,timeout:setTimeout(()=>{if(probing===probe)closeProbe();},55000)};
    probing=probe;
    ws.onclose=ws.onerror=()=>{if(probing===probe)closeProbe();};
    ws.onmessage=e=>{
