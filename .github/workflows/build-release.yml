@@ -2,7 +2,7 @@ name: Build SchachNova signed release APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, schachnova-1.1-fertig, schachnova-online-1.2]
+    branches: [main, schachnova-1.1-fertig, schachnova-online-1.2, schachnova-variants-1.3]
     tags: ['v*']
 permissions:
   contents: read
@@ -88,6 +88,9 @@ jobs:
         run: |
           bash scripts/install-advanced-variants.sh
           node scripts/test-advanced-variants.cjs
+          npm ci --prefix online-server --omit=dev
+          node tests/fairy-rules.test.cjs
+          node scripts/test-variant-bot.cjs
       - name: Test online game server
         working-directory: online-server
         run: |
@@ -109,10 +112,14 @@ jobs:
           python tests/duck-game.browser.py
           python tests/bughouse.browser.py
           python tests/online-game.browser.py
-          python tests/online-cross-platform.browser.py
+          CHESS_TEST_EXPANDED=1 python tests/online-cross-platform.browser.py
           python -m http.server 8181 --bind 127.0.0.1 --directory app/src/main/assets &
           server=$!
-          trap 'kill "$server" 2>/dev/null || true' EXIT
+          PORT=8182 node online-server/server.js &
+          botserver=$!
+          trap 'kill "$server" "$botserver" 2>/dev/null || true' EXIT
+          for n in {1..20}; do curl -fs http://127.0.0.1:8182/healthz >/dev/null && break; sleep 1; done
+          python scripts/test-variant-bot-browser.py --pc-url http://127.0.0.1:8182/play/bot
           for n in {1..20}; do curl -fs http://127.0.0.1:8181/index.html >/dev/null && break; sleep 1; done
           python scripts/test-advanced-variants-browser.py
       - name: Synchronize visible version with Android versionName
@@ -144,6 +151,8 @@ jobs:
           grep -F "package: name='at.schachnova.app'" "$RUNNER_TEMP/chess-package.txt"
           grep -F 'advanced-variants-engine/ffish.wasm' <(unzip -Z1 "$APK")
           grep -F 'assets/online-client.js' <(unzip -Z1 "$APK")
+          grep -F 'assets/variant-bot.js' <(unzip -Z1 "$APK")
+          grep -F 'assets/advanced-variants-engine/ffish-browser.js' <(unzip -Z1 "$APK")
           sha256sum "$APK" > app/build/outputs/apk/release/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:

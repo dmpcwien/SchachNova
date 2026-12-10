@@ -9,9 +9,31 @@
     janggi: { shape: [9, 10], lines: true }, makruk: { shape: [8, 8] },
     shatranj: { shape: [8, 8] }, amazon: { shape: [8, 8] }, losalamos: { shape: [6, 6] },
     capahouse: { shape: [10, 8], reserves: true }, crazyhouse: { shape: [8, 8], reserves: true },
-    capablanca: { shape: [10, 8] }, janus: { shape: [10, 8] }
+    capablanca: { shape: [10, 8] }, janus: { shape: [10, 8] },
+    shako: { shape: [10, 10] }, cambodian: { shape: [8, 8] }, chaturanga: { shape: [8, 8] },
+    euroshogi: { shape: [8, 8], reserves: true }
+  });
+  const hybrid = Object.freeze({
+    standard:"chess",hill:"kingofthehill",threecheck:"3check",fivecheck:"5check",
+    hoppelpoppel:"hoppelpoppel",torpedo:"torpedo",nocastling:"nocastle",berolina:"berolina",
+    antichess:"antichess",atomic:"atomic",horde:"horde",racingkings:"racingkings",chess960:"chess"
   });
   const letters = "abcdefghijkl";
+  const metaOf = key => variants[key] || (Object.hasOwn(hybrid,key) ? {shape:[8,8]} : undefined);
+  const engineId = key => hybrid[key] || key;
+  const isPC = root.document?.documentElement?.dataset.schachnovaBot === "true";
+  const ffishAssets = root.document?.documentElement?.dataset.schachnovaFfishRoot || "advanced-variants-engine/";
+  function random960(random = Math.random) {
+    if(root.SchachNovaFairyRules)return root.SchachNovaFairyRules.chess960Fen(Math.floor(random()*960));
+    const rank = Array(8).fill("");
+    const free = () => rank.map((p,i) => p ? -1 : i).filter(i => i>=0);
+    const take = entries => entries[Math.min(entries.length-1,Math.floor(random()*entries.length))];
+    rank[take([1,3,5,7])]="B"; rank[take([0,2,4,6])]="B";
+    rank[take(free())]="Q"; rank[take(free())]="N"; rank[take(free())]="N";
+    const [west,king,east]=free();rank[west]="R";rank[king]="K";rank[east]="R";
+    const files=letters[east]+letters[west],row=rank.join("");
+    return row.toLowerCase()+"/pppppppp/8/8/8/8/PPPPPPPP/"+row+" w "+files.toUpperCase()+files+" - 0 1";
+  }
   const choices = s => s.trim() ? s.trim().split(/\s+/) : [];
   function parseFen(fen) {
     const [placement, turn] = fen.split(" ");
@@ -55,15 +77,17 @@
           try { (new this.Board("chess")).delete(); resolve(this); }
           catch (error) { reject(error); }
         },
-        onAbort: failed
+        onAbort: failed,
+        locateFile(file){ return ffishAssets+file; }
       };
-      script.src = "advanced-variants-engine/ffish-browser.js";
+      script.src = ffishAssets+"ffish-browser.js";
       script.onerror = failed;
       root.document.head.append(script);
     }).catch(error => { engine = undefined; throw error; });
     return engine;
   }
-  const api = { variants, parseFen, moveInfo, replay, loadEngine };
+  const api = { variants, hybrid, parseFen, moveInfo, replay, loadEngine, random960,
+    supportsBot:key=>Boolean(root.SchachNovaVariantBot&&root.SchachNovaFairyRules?.resolve(key)&&metaOf(key)) };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (!root.document) return;
   root.SchachNovaAdvancedVariants = api;
@@ -80,17 +104,26 @@
     makruk: { K: "♚ König", M: "M Met", S: "S Khon", N: "♞ Springer", R: "♜ Turm", P: "♟ Bauer", F: "F Umgewandelter Bauer" },
     shatranj: { K: "♚ König", Q: "F Fers", B: "A Alfil", N: "♞ Springer", R: "♜ Turm", P: "♟ Bauer" }
   };
-  const labels = () => Object.fromEntries((root.SchachNovaVariantCatalog || []).map(x => [x.id, x.name]));
+  const labels = () => ({
+    ...Object.fromEntries((root.SchachNovaVariantCatalog || []).map(x => [x.id, x.name])),
+    ...Object.fromEntries(Object.entries(root.SchachNovaVariants || {}).map(([key,v]) => [key,v.label])),
+    standard:"Klassisch",hill:"King of the Hill",nocastling:"Schach ohne Rochade",
+    shako:"Shako",cambodian:"Kambodschanisches Schach",chaturanga:"Chaturanga",euroshogi:"EuroShogi"
+  });
   const keyOf = piece => piece.replace(/[+~]/g, "").toUpperCase();
   const colorOf = piece => piece === piece.toUpperCase() ? "w" : "b";
   const playerName = color => color === "w" ? "Weiß" : "Schwarz";
   let board, screen, id, selected, flipped, full, moved, targets, pending, rulesEngine, launching, claimed;
-  const storageKey = () => "schachnova-adv-game-v1:" + id;
+  let bot=false, botLevel=9, botSide="b", botWork=null, botError="", initialFen="";
+  const isBotTurn=()=>bot&&board&&parseFen(board.fen(true)).turn===botSide&&!claimed&&!board.isGameOver();
+  const cancelBot=()=>{botWork?.abort();botWork=null;botError="";};
+  const storageKey = () => "schachnova-adv-game-v1:" + id + (bot?":bot":"");
   function side(player) { return player === "w" ? "nv-w" : "nv-b"; }
   function pieceInfo(piece) {
     const kind = keyOf(piece);
-    const set = pieceSets[id === "minishogi" ? "shogi" : id] || pieceSets.common;
-    const label = id === "amazon" && kind === "A" ? "A Amazone" :
+    const faction={minishogi:"shogi",euroshogi:"shogi",cambodian:"makruk",chaturanga:"shatranj"}[id]||id;
+    const set = pieceSets[faction] || pieceSets.common;
+    const label = id === "shako"&&kind==="C"?"C Kanone":id === "amazon" && kind === "A" ? "A Amazone" :
       id === "knightmate" && kind === "K" ? "♞ Königsspringer" : (set[kind] || pieceSets.common[kind] || kind + " Figur");
     const [icon, ...name] = label.split(" ");
     return { icon: (piece.startsWith("+") ? "+" : "") + icon, name: name.join(" ") + (piece.startsWith("+") ? " (befördert)" : "") };
@@ -108,7 +141,7 @@
     return e;
   }
   function save() {
-    try { root.localStorage.setItem(storageKey(), JSON.stringify({ moves: moved, claimed })); } catch (_) {}
+    try { root.localStorage.setItem(storageKey(), JSON.stringify({ moves: moved, claimed, initialFen, botSide })); } catch (_) {}
   }
   function setFull(value) {
     full = value;
@@ -122,7 +155,7 @@
     if (!screen || screen.hidden) return;
     if (pending) { dismissChoice(); render(); return; }
     if (full) { setFull(false); return; }
-    board.delete();
+    cancelBot();board.delete();
     board = null;
     screen.hidden = true;
     get("homeScreen").hidden = false;
@@ -133,9 +166,10 @@
     if (pending) { dismissChoice(); render(); } else close();
     return true;
   }
-  function startFresh() {
-    board?.delete();
-    board = new rulesEngine.Board(id);
+  function startFresh(fen) {
+    cancelBot();board?.delete();
+    initialFen=fen||(id==="chess960"?random960():"");
+    board = new rulesEngine.Board(engineId(id),initialFen,id==="chess960");
     moved = [];
     claimed = false;
     selected = null;
@@ -149,8 +183,9 @@
       '<div id="nvStatus" role="status" aria-live="polite"></div><div class="nv-board-wrap">' +
       '<div id="nvBoard" class="nv-board" aria-label="Schachbrett" tabindex="-1"></div></div>' +
       '<div id="nvPockets" class="nv-pockets"></div><div id="nvChoice" class="nv-choice" role="group" aria-label="Zugoptionen" hidden></div>' +
-      '<div id="nvActions" class="nv-tools"></div><details id="nvRules"><summary>Regeln und Figuren</summary><p id="nvDescription"></p><p id="nvLegend"></p><p>Regel-Engine: <a href="advanced-variants-engine/SOURCE.txt" target="_blank" rel="noopener">Fairy-Stockfish · GPL-3.0</a></p></details>';
+      '<div id="nvActions" class="nv-tools"></div><details id="nvRules"><summary>Regeln und Figuren</summary><p id="nvDescription"></p><p id="nvLegend"></p><p>Regel-Engine: <a id="nvEngineSource" target="_blank" rel="noopener">Fairy-Stockfish · GPL-3.0</a></p></details>';
     get("homeScreen").after(screen);
+    get("nvEngineSource").href=ffishAssets+"SOURCE.txt";
     const back = button("Zurück", close);
     const fullscreen = button("Nur Brett", () => setFull(!full));
     fullscreen.id = "nvFull";
@@ -159,16 +194,20 @@
     const undo = button("Zug zurück", () => {
       dismissChoice();
       if (!moved.length) return;
-      board.pop(); moved.pop(); claimed = false; selected = null; save(); render();
+      cancelBot();
+      do {board.pop();moved.pop();} while(bot&&moved.length&&parseFen(board.fen(true)).turn===botSide);
+      claimed=false;selected=null;save();render();scheduleBot();
     });
     undo.id = "nvUndo";
     const draw = button("Remis beanspruchen", () => {
-      if (board.isGameOver(true) && board.result(true) === "1/2-1/2") { claimed = true; save(); render(); }
+      if (board.isGameOver(true) && board.result(true) === "1/2-1/2") { cancelBot();claimed = true; save(); render(); }
     });
     draw.id = "nvClaim";
-    get("nvActions").append(undo, draw, button("Brett drehen", () => { flipped = !flipped; render(); }), button("Neue Partie", () => {
+    const retry=button("Bot erneut versuchen",()=>{botError="";render();scheduleBot();});
+    retry.id="nvBotRetry";retry.hidden=true;
+    get("nvActions").append(undo, draw, retry, button("Brett drehen", () => { flipped = !flipped; render(); }), button("Neue Partie", () => {
       if (moved.length && !root.confirm("Aktuelle Partie ersetzen?")) return;
-      startFresh(); save(); render();
+      startFresh(); save(); render();scheduleBot();
     }));
     screen.addEventListener("keydown", event => {
       if (event.key === "Escape" && (pending || full)) { event.stopPropagation(); if (pending) { dismissChoice(); render(); } else setFull(false); }
@@ -178,10 +217,36 @@
     pending = null;
     get("nvChoice").hidden = true;
   }
-  function play(move) {
-    if (claimed || board.isGameOver() || !choices(board.legalMoves()).includes(move.raw) || !board.push(move.raw)) return;
-    moved.push(move.raw); selected = null; dismissChoice(); save(); render();
-    get("nvBoard").querySelector('[data-square="' + move.to + '"]')?.focus({preventScroll:true});
+  function play(move, fromBot=false) {
+    if(fromBot!==Boolean(isBotTurn())||claimed||board.isGameOver()||!choices(board.legalMoves()).includes(move.raw)||!board.push(move.raw))return;
+    moved.push(move.raw); selected = null; dismissChoice(); save(); render();scheduleBot();
+    if(!fromBot)get("nvBoard").querySelector('[data-square="' + move.to + '"]')?.focus({preventScroll:true});
+  }
+  function scheduleBot(){
+    if(!isBotTurn()||botWork||botError||screen?.hidden)return;
+    const controller=new AbortController(),turnBoard=board,ply=moved.length,fen=turnBoard.fen(true);
+    botWork=controller;
+    // Allow the human move and 'Bot überlegt' to paint before starting analysis.
+    root.setTimeout(async()=>{
+      if(controller.signal.aborted)return;
+      let clone;
+      try{
+        clone=root.SchachNovaFairyRules.create(rulesEngine,id,{fen});
+        let raw=await root.SchachNovaVariantBot.choose(clone,{variant:id,level:botLevel,signal:controller.signal});
+        if(controller.signal.aborted||board!==turnBoard||moved.length!==ply||screen?.hidden)return;
+        botWork=null;
+        if(!isBotTurn())return;
+        const moves=choices(board.legalMoves());
+        if(!moves.includes(raw))raw=moves[0];
+        if(raw)play(moveInfo(raw),true);
+        else{botError="Bot konnte keinen regelkonformen Zug finden.";render();}
+      }catch(error){
+        if(!controller.signal.aborted&&board===turnBoard){
+          botWork=null;botError="Bot konnte nicht ziehen. Bitte erneut versuchen.";render();
+          console.error("SchachNova Varianten-Bot:",error);
+        }
+      }finally{clone?.dispose();}
+    },20);
   }
   function chooseUpgrade(available) {
     if (available.length === 1) { play(available[0]); return; }
@@ -199,7 +264,7 @@
     panel.querySelector("button")?.focus({preventScroll:true});
   }
   function pick(square) {
-    if (pending) return;
+    if (pending||isBotTurn()) return;
     const available = targets.filter(m => m.from === selected && m.to === square);
     if (available.length) { chooseUpgrade(available); return; }
     selected = selected === square ? null : targets.some(m => m.from === square) ? square : null;
@@ -208,7 +273,7 @@
   }
   function render() {
     const { rows, pocket, turn } = parseFen(board.fen(true));
-    const [width, height] = variants[id].shape;
+    const [width, height] = metaOf(id).shape;
     const ended = board.isGameOver(claimed);
     const result = ended ? board.result(claimed) : "*";
     const label = labels()[id] || id;
@@ -217,17 +282,20 @@
     get("nvTitle").textContent = label;
     const status = ended ? ({ "1/2-1/2": "Remis", "1-0": "Weiß gewinnt", "0-1": "Schwarz gewinnt" })[result] || "Partie beendet" :
       playerName(turn) + " am Zug" + (board.isCheck() ? " · Schach" : "");
-    const fullStatus = status + " · " + width + " × " + height + " · Lokal ohne Uhr";
+    const botNotice=isBotTurn()?"Computer ("+playerName(botSide)+") überlegt …":"Du bist am Zug ("+playerName(turn)+")."+(board.isCheck()?" Schach!":"");
+    const fullStatus=ended ? status : (botError || (bot?botNotice:status)) + " · " + width + " × " + height +
+      (bot?" · Gegen Computer":" · Lokal ohne Uhr");
+    get("nvBotRetry").hidden=!botError||ended;
     if (get("nvStatus").textContent !== fullStatus) get("nvStatus").textContent = fullStatus;
     get("nvUndo").disabled = !moved.length;
     get("nvClaim").hidden = ended || !board.isGameOver(true) || board.result(true) !== "1/2-1/2";
-    targets = ended ? [] : choices(board.legalMoves()).map(moveInfo);
+    targets = ended||isBotTurn() ? [] : choices(board.legalMoves()).map(moveInfo);
     const surface = get("nvBoard");
     screen.style.setProperty("--nv-stage-cols", width);
     screen.style.setProperty("--nv-stage-rows", height);
     surface.style.setProperty("--nv-width", width);
     surface.style.setProperty("--nv-height", height);
-    surface.classList.toggle("nv-lined", !!variants[id].lines);
+    surface.classList.toggle("nv-lined", !!metaOf(id).lines);
     surface.classList.toggle("nv-river", id === "xiangqi");
     const squares = doc.createDocumentFragment();
     for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
@@ -246,7 +314,7 @@
       e.classList.toggle("nv-top", y === 0);
       e.classList.toggle("nv-bottom", y === height - 1);
       e.classList.toggle("nv-river-adjacent", y === 4 || y === 5);
-      if (variants[id].lines && x >= 3 && x <= 5 && (y <= 2 || y >= height - 3)) {
+      if (metaOf(id).lines && x >= 3 && x <= 5 && (y <= 2 || y >= height - 3)) {
         const localRow = y % (height - 3);
         if (x === 3 + localRow) e.classList.add("nv-diagonal-down");
         if (x === 5 - localRow) e.classList.add("nv-diagonal-up");
@@ -261,8 +329,8 @@
     surface.replaceChildren(squares);
     const reserves = get("nvPockets");
     reserves.replaceChildren();
-    reserves.hidden = !variants[id].reserves;
-    if (variants[id].reserves) for (const color of ["w", "b"]) {
+    reserves.hidden = !metaOf(id).reserves;
+    if (metaOf(id).reserves) for (const color of ["w", "b"]) {
       const elements = elem("div", "", "nv-reserve");
       elements.append(elem("span", "Reserve " + playerName(color) + ":"));
       const pieces = [...pocket].filter(p => colorOf(p) === color);
@@ -285,7 +353,7 @@
     const pieces = new Set(rows.flat().filter(p => p && p !== "*").map(keyOf).concat([...pocket].map(keyOf)));
     get("nvLegend").textContent = [...pieces].map(p => pieceInfo(p).icon + " " + pieceInfo(p).name).join(" · ");
   }
-  async function launch(variant) {
+  async function launch(variant,againstBot=false) {
     if (launching) return;
     launching = true;
     const notice = get("homeNotice");
@@ -294,10 +362,11 @@
     notice.textContent = "Lokale Varianten-Engine wird geladen …";
     try {
       rulesEngine = await loadEngine();
-      if (!choices(rulesEngine.variants()).includes(variant)) throw new Error("Variante nicht in dieser Engine verfügbar");
-      if (get("homeScreen").hidden || get("novaGameSetup").hidden ||
-          get("variantSelect").value !== variant ||
-          doc.querySelector('#novaPlaySection [data-mode="variants"].active') == null) return;
+      if (!choices(rulesEngine.variants()).includes(engineId(variant))) throw new Error("Variante nicht in dieser Engine verfügbar");
+      if(get("homeScreen").hidden||get("variantSelect").value!==variant||
+         (!isPC&&(get("novaGameSetup").hidden||doc.querySelector('#novaPlaySection [data-mode="variants"].active')==null)))return;
+      if(againstBot&&(!root.SchachNovaVariantBot||!root.SchachNovaFairyRules))throw Error("Varianten-Bot fehlt");
+      bot=againstBot;botSide="b";botLevel=Number(get("homeBotLevel")?.value||9);
       id = variant;
       flipped = false;
       full = false;
@@ -305,6 +374,7 @@
       try {
         const saved = JSON.parse(root.localStorage.getItem(storageKey()) || "[]");
         const moves = Array.isArray(saved) ? saved : saved.moves;
+        if(id==="chess960"&&typeof saved.initialFen==="string"&&saved.initialFen)startFresh(saved.initialFen);
         replay(board, moves); moved = moves.slice();
         claimed = saved.claimed === true && board.isGameOver(true) && board.result(true) === "1/2-1/2";
       } catch (_) { startFresh(); }
@@ -316,7 +386,7 @@
       get("homeScreen").hidden = true;
       notice.textContent = "";
       root.scrollTo(0, 0);
-      get("nvBoard").focus({preventScroll:true});
+      get("nvBoard").focus({preventScroll:true});scheduleBot();
     } catch (error) {
       board?.delete(); board = null;
       if (screen) screen.hidden = true;
@@ -329,44 +399,60 @@
   function initialize() {
     const select = get("variantSelect"); const launchButton = get("launchGame");
     if (!select || !launchButton) return;
-    const statuses = root.SchachNovaVariantStatus;
-    root.SchachNovaVariantStatus = key => Object.prototype.hasOwnProperty.call(variants, key)
-      ? { ...statuses?.(key), id: key, label: labels()[key] || key, localRules: true, engineConfigured: true, analysisEligible: false,
-          requiresImplementation: false, reason: "Lokal zu zweit · separate Varianten-Engine" }
-      : statuses?.(key);
-    for (const key of Object.keys(variants)) {
-      let option = [...select.options].find(o => o.value === key);
-      if (!option) { option = doc.createElement("option"); option.value = key; select.append(option); }
-      option.disabled = false; option.hidden = false;
-      option.textContent = (labels()[key] || key) + " · lokal";
-    }
-    const sync = () => {
-      const advanced = doc.querySelector('#novaPlaySection [data-mode="variants"].active') != null && Object.prototype.hasOwnProperty.call(variants, select.value);
-      const time = get("timeChooser");
-      if (time) time.classList.toggle("nv-advanced-no-clock", advanced);
-      const opponent = get("variantOpponent");
-      for (const option of opponent.options) if (option.value !== "local") {
-        if (advanced && !option.disabled) { option.disabled = true; option.dataset.advancedLocalOnly = "1"; }
-        if (!advanced && option.dataset.advancedLocalOnly) { option.disabled = false; delete option.dataset.advancedLocalOnly; }
-      }
-      if (!advanced) return;
-      if (opponent.value !== "local") opponent.value = "local";
-      const vsBot = get("variantVsBot");
-      vsBot.checked = false; vsBot.disabled = true;
-      get("homeBotStrength").hidden = true;
-      get("variantModeAvailability").textContent = "Nur lokal zu zweit, ohne Uhr. Der letzte Stand je Variante wird auf diesem Gerät gespeichert.";
+    const botAvailable=()=>api.supportsBot(select.value);
+    const addOption=(key,tag="")=>{
+      let option=[...select.options].find(o=>o.value===key);
+      if(!option){option=doc.createElement("option");option.value=key;select.append(option);}
+      option.disabled=false;option.hidden=false;option.textContent=(labels()[key]||key)+tag;
     };
-    select.addEventListener("change", sync);
-    get("variantOpponent")?.addEventListener("change", sync);
-    get("variantVsBot")?.addEventListener("change", sync);
-    doc.querySelectorAll('#novaPlaySection [data-mode]').forEach(b => b.addEventListener("click", sync));
-    // Capture only the explicitly supported variants; standard/online routing is untouched.
-    launchButton.addEventListener("click", event => {
-      if (doc.querySelector('#novaPlaySection [data-mode="variants"].active') == null || !Object.prototype.hasOwnProperty.call(variants, select.value)) return;
+    if(isPC){
+      for(const key of [...Object.keys(hybrid),...Object.keys(variants)])if(api.supportsBot(key))addOption(key);
+      const syncPC=()=>{launchButton.disabled=!api.supportsBot(select.value);};
+      syncPC();select.addEventListener("change",syncPC);
+      launchButton.addEventListener("click",()=>void launch(select.value,true));
+      return;
+    }
+    const statuses=root.SchachNovaVariantStatus;
+    root.SchachNovaVariantStatus=key=>Object.hasOwn(variants,key)
+      ?{...statuses?.(key),id:key,label:labels()[key]||key,localRules:true,engineConfigured:true,analysisEligible:false,
+         requiresImplementation:false,reason:"Lokal oder gegen Computer · Varianten-Regeln aktiv"}
+      :statuses?.(key);
+    for(const key of Object.keys(variants))addOption(key);
+    const sync=()=>{
+      const active=doc.querySelector('#novaPlaySection [data-mode="variants"].active')!=null,key=select.value;
+      const advanced=active&&Object.hasOwn(variants,key),hybridBot=active&&key!=="standard"&&Object.hasOwn(hybrid,key);
+      const time=get("timeChooser"),opponent=get("variantOpponent"),vsBot=get("variantVsBot");
+      if(time)time.classList.toggle("nv-advanced-no-clock",advanced||(hybridBot&&opponent.value==="bot"));
+      if(!advanced&&!hybridBot)return;
+      const botOption=[...opponent.options].find(o=>o.value==="bot");
+      if(botOption&&botAvailable())botOption.disabled=false;
+      if(botAvailable()){
+        vsBot.disabled=false;vsBot.checked=opponent.value==="bot";
+        get("homeBotStrength").hidden=!vsBot.checked;
+        get("variantModeAvailability").textContent=opponent.value==="bot"
+          ?"Computer mit Varianten-Regeln · ohne Uhr. Der Stand wird getrennt gespeichert."
+          :advanced&&opponent.value==="local"?"Lokal ohne Uhr. Der letzte Stand je Variante wird auf diesem Gerät gespeichert."
+          :opponent.value==="online"?"Online · Verfügbare Varianten zeigt die Online-Lobby.":"";
+      }
+    };
+    select.addEventListener("change",sync);
+    const opponent=get("variantOpponent"),vsBot=get("variantVsBot");
+    opponent?.addEventListener("change",sync);
+    vsBot?.addEventListener("change",()=>{
+      if(metaOf(select.value)&&botAvailable()&&doc.querySelector('#novaPlaySection [data-mode="variants"].active')){
+        if(opponent.value!=="online")opponent.value=vsBot.checked?"bot":"local";
+      }
+      sync();
+    });
+    doc.querySelectorAll('#novaPlaySection [data-mode]').forEach(b=>b.addEventListener("click",sync));
+    launchButton.addEventListener("click",event=>{
+      const key=select.value,mode=opponent.value,vs=mode==="bot"&&botAvailable();
+      if(doc.querySelector('#novaPlaySection [data-mode="variants"].active')==null||mode==="online")return;
+      if(!(Object.hasOwn(variants,key)||(key!=="standard"&&vs&&Object.hasOwn(hybrid,key))))return;
+      if(mode!=="local"&&!vs)return;
       event.stopImmediatePropagation();
-      if (get("variantOpponent").value !== "local") { sync(); return; }
-      void launch(select.value);
-    }, true);
+      void launch(key,vs);
+    },true);
     sync();
   }
   if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", initialize, { once: true });
