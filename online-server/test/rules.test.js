@@ -143,3 +143,32 @@ test('Antichess forces captures, permits king promotion, and rewards shedding pi
   const stuck = setup(t, 'antichess', '8/p7/P7/8/8/8/8/8 w - - 0 1');
   assert.deepEqual(stuck.outcome(), {status:'variant_win',winner:'white',reason:'no_legal_moves'});
 });
+
+test('Los Alamos has a 6×6 board, no double-step or bishops, and 3 promotions', t => {
+  const opening = setup(t, 'losalamos');
+  assert.match(opening.fen(), /^rnqknr\/pppppp\/6\/6\/PPPPPP\/RNQKNR w - - /);
+  assert.equal(opening.moves().length, 10);
+  assert.ok(opening.moves().includes('f2f3'));
+  assert.ok(!opening.play('f2f4'));
+  const ready = setup(t, 'losalamos', '3k2/P5/6/6/6/3K2 w - - 0 1');
+  assert.deepEqual(ready.moves().filter(move=>move.startsWith('a5')).sort(), ['a5a6n','a5a6q','a5a6r']);
+  assert.ok(!ready.play('a5a6b'));
+  assert.ok(ready.play('a5a6n'));
+  assert.match(ready.fen(), /^N~2k2\//);
+});
+
+test('Capablanca board supports compound pieces, six promotions, and three-square castling', t => {
+  const ready = setup(t, 'capablanca', '5k4/P9/10/10/10/10/10/5K4 w - - 0 1');
+  assert.deepEqual(ready.moves().filter(move=>move.startsWith('a7')).sort(),
+    ['a7a8a','a7a8b','a7a8c','a7a8n','a7a8q','a7a8r']);
+  assert.ok(ready.play('a7a8a'));
+  assert.match(ready.fen(), /^A~4k4\//);
+  for (const [uci,lastRank] of [['f1i1','R6RK1'],['f1c1','2KR5R']]) {
+    const castle = setup(t, 'capablanca', '5k4/10/10/10/10/10/10/R4K3R w KQ - 0 1');
+    assert.ok(castle.play(uci));
+    assert.equal(castle.fen().split(' ')[0].split('/').at(-1),lastRank);
+  }
+  const compounds = setup(t, 'capablanca', '5k4/10/10/10/3A2C3/10/10/5K4 w - - 0 1');
+  for (const move of ['d4f6','d4f5','g4j4','g4i5']) assert.ok(compounds.moves().includes(move));
+  for (const move of ['d4d7','g4j7']) assert.ok(!compounds.moves().includes(move));
+});

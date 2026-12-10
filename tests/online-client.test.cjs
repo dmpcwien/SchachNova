@@ -7,6 +7,7 @@ class Socket {
  emit(m){this.onmessage({data:JSON.stringify(m)})}
 }
 const global={window:{},WebSocket:Socket,URL};
+vm.runInNewContext(fs.readFileSync("app/src/main/assets/online-board-format.js","utf8"),global);
 vm.runInNewContext(fs.readFileSync("app/src/main/assets/online-client.js","utf8"),global);
 const api=global.window.SchachNovaOnline,events=[];
 api.subscribe(e=>events.push(e));
@@ -29,8 +30,8 @@ assert.throws(()=>api.move("P@e4"),/Ungültiger Zug/);
 api.disconnect();assert.throws(()=>api.move("e2e4"),/Ungültiger Zug/);
 
 ws=connect();
-api.join(room);assert.deepEqual(ws.sent.at(-1),{type:"join",room},"The invite, not an unrelated selector, identifies its variant");
-api.join(room,"chess960");assert.deepEqual(ws.sent.at(-1),{type:"join",room,variant:"chess960"});
+api.join(room);assert.deepEqual(ws.sent.at(-1),{type:"join",room,boardFormat:"rect-v1"},"The invite, not an unrelated selector, identifies its variant");
+api.join(room,"chess960");assert.deepEqual(ws.sent.at(-1),{type:"join",room,variant:"chess960",boardFormat:"rect-v1"});
 api.create("black","chess960");assert.deepEqual(ws.sent.at(-1),{type:"create",variant:"chess960",color:"black"});
 assert.throws(()=>api.create("white","__proto__"),/Unbekannte Schachvariante/);
 joined(ws,"chess960");
@@ -136,3 +137,24 @@ ws.emit({...fiveState,revision:2,fen:fen.replace(" - 0 1"," - 0 1 +1+0")});
 assert.equal(events.at(-1).checksRemaining.white,4);
 assert.equal(events.at(-1).checksRemaining.black,5);
 console.log("PASS: variant-specific king promotion, cumulative and remaining Five-Check counters");
+
+const cap={...standardDescriptor,id:"capablanca",label:"Capablanca",width:10,symbols:"PNBRQKAC"};
+const la={...standardDescriptor,id:"losalamos",label:"Los Alamos",width:6,height:6,symbols:"PNRQK"};
+ws=connect();
+ws.emit({type:"catalog",version:1,variants:[standardDescriptor,cap,la]});
+assert.deepEqual(Object.keys(api.variants),["standard","capablanca","losalamos"]);
+assert.equal(api.validMove("j2j4","capablanca"),true);
+assert.equal(api.validMove("a7a8c","capablanca"),true);
+assert.equal(api.validMove("a7a8c","standard"),false);
+assert.equal(api.validMove("a5a6b","losalamos"),false);
+assert.equal(api.validMove("g2g3","losalamos"),false);
+assert.equal(api.validMove("j2j10","capablanca"),false);
+assert.deepEqual(Array.from(api.moveSquares("a10j8a")),["a10","j8"]);
+assert.equal(api.decodeFen("5k4/10/10/10/10/10/10/5K4 w - - 0 1","capablanca").length,80);
+assert.equal(api.decodeFen("5k4/010/10/10/10/10/10/5K4 w - - 0 1","capablanca"),null);
+assert.equal(api.decodeFen("5k4/11/10/10/10/10/10/5K4 w - - 0 1","capablanca"),null);
+assert.equal(api.decodeFen("3k2/6/6/6/6/B2K2 w - - 0 1","losalamos"),null);
+assert.equal(api.decodeFen("3k2/6/6/6/6/3K2 w K - 0 1","losalamos"),null);
+api.create("white","capablanca");
+assert.equal(ws.sent.at(-1).boardFormat,"rect-v1");
+console.log("PASS: strict geometry, two-digit FEN files, variant-specific symbols and promotions");

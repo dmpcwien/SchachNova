@@ -1,6 +1,7 @@
 "use strict";
 /* Transport is deliberately independent of the offline engine and its journal. */
 (function(){
+ const format=window.SchachNovaOnlineBoardFormat;
  const SITE="https://schachnova-play-wien.onrender.com",ENDPOINT="wss://schachnova-play-wien.onrender.com/game";
  function socketEndpoint(){
   const browser=window.document?.documentElement?.dataset.schachnovaBrowser==="true";
@@ -14,18 +15,18 @@
   atomic:"Atomschach",crazyhouse:"Crazyhouse",horde:"Horde",racingkings:"Racing Kings"
  });
  const legacyDescriptors=Object.freeze(Object.fromEntries(Object.entries(legacyLabels).map(([id,label])=>
-  [id,{id,label,reserves:id==="crazyhouse",castling960:id==="chess960",checks:id==="threecheck",
+  [id,{id,label,...format.geometry(id),reserves:id==="crazyhouse",castling960:id==="chess960",checks:id==="threecheck",
     kings:id==="horde"?"horde":id==="atomic"?"atomic":"both",ep:"square"}])));
  let descriptors=legacyDescriptors, variants=legacyLabels, probing=null;
  function applyCatalog(m){
   if(m?.type!=="catalog"||m.version!==1||!Array.isArray(m.variants)||!m.variants.length||m.variants.length>96)return false;
   const entries=m.variants.filter(v=>v&&typeof v.id==="string"&&/^[a-z][a-z0-9-]{0,29}$/.test(v.id)&&
-   typeof v.label==="string"&&v.label.trim()&&v.label.length<=56&&v.width===8&&v.height===8&&
-   v.symbols==="PNBRQK"&&v.notation==="uci"&&["both","horde","atomic","nonroyal","fivecheck"].includes(v.kings)&&
+   typeof v.label==="string"&&v.label.trim()&&v.label.length<=56&&format.supportsShape(v)&&v.notation==="uci"&&
+   (!format.rectangularId(v.id)||(!v.reserves&&!v.castling960&&!v.checks&&v.kings==="both"&&(!v.ep||v.ep==="square")))&&["both","horde","atomic","nonroyal","fivecheck"].includes(v.kings)&&
    (v.ep===undefined||["square","berolina"].includes(v.ep))&&typeof v.reserves==="boolean"&&typeof v.castling960==="boolean"&&typeof v.checks==="boolean");
   if(!entries.some(v=>v.id==="standard")||new Set(entries.map(v=>v.id)).size!==entries.length)return false;
   descriptors=Object.freeze(Object.fromEntries(entries.map(v=>[v.id,Object.freeze({
-   id:v.id,label:v.label,reserves:v.reserves,castling960:v.castling960,checks:v.checks,kings:v.kings,ep:v.ep||"square",
+   id:v.id,label:v.label,width:v.width,height:v.height,symbols:v.symbols,reserves:v.reserves,castling960:v.castling960,checks:v.checks,kings:v.kings,ep:v.ep||"square",
   })])));
   variants=Object.freeze(Object.fromEntries(entries.map(v=>[v.id,v.label])));
   emit("catalog");
@@ -57,12 +58,8 @@
  const validRoom=s=>typeof s==="string"&&/^[A-Z0-9_-]{6,40}$/.test(s);
  const validToken=s=>typeof s==="string"&&/^[a-zA-Z0-9_-]{24,128}$/.test(s);
  const validVariant=s=>typeof s==="string"&&Object.hasOwn(variants,s);
- const validMove=(s,variant)=>typeof s==="string"&&(/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(s)||
-  (descriptors[variant]?.kings==="nonroyal"&&/^[a-h][1-8][a-h][1-8]k$/.test(s))||
-  (descriptors[variant]?.reserves&&/^[PNBRQ]@[a-h][1-8]$/.test(s)));
- function moveSquares(move){
-  return move?.[1]==="@"?[move.slice(0,2),move.slice(2,4)]:[move?.slice(0,2),move?.slice(2,4)];
- }
+ const validMove=(s,variant="standard")=>validVariant(variant)&&format.validMove(s,descriptors[variant]);
+ const moveSquares=move=>format.splitMove(move).slice(0,2);
  function inviteUrl(room){return validRoom(room)?SITE+"/play#"+room:null;}
  function inviteRoom(input){
   if(typeof input!=="string")return null;
@@ -81,7 +78,9 @@
   if(typeof fen!=="string"||fen.length>240)return null;
   const cfg=Object.hasOwn(descriptors,variant)?descriptors[variant]:null;if(!cfg)return null;
   const [board,turn,castle,ep,...tail]=fen.split(" ");
-  if(!/^[wb]$/.test(turn)||!(cfg.castling960?/^(?:-|[A-Ha-hKQkq]{1,4})$/:/^(?:-|K?Q?k?q?)$/).test(castle)||!(cfg.ep==="berolina"?/^(?:-|[a-h][1-8](?:[a-h][1-8])?)$/:/^(?:-|[a-h][1-8])$/).test(ep))return null;
+  if(!/^[wb]$/.test(turn)||!(cfg.castling960?/^(?:-|[A-Ha-hKQkq]{1,4})$/:/^(?:-|K?Q?k?q?)$/).test(castle))return null;
+  if((variant==="losalamos"&&(castle!=="-"||ep!=="-"))||!ep)return null;
+  if(ep!=="-"&&format.index(ep,cfg)<0&&!(cfg.ep==="berolina"&&format.validMove(ep,cfg)&&ep.length===4))return null;
   const goal=cfg.kings==="fivecheck"?5:3;
   const counterPattern=new RegExp("^\\+?[0-"+goal+"]\\+[0-"+goal+"]$");
   const counters=cfg.checks&&tail.length===3&&
@@ -89,15 +88,25 @@
     tail.at(-1).startsWith("+")&&counterPattern.test(tail.at(-1))?tail.pop():null);
   if(tail.length!==2||!tail.every(x=>/^\d+$/.test(x)))return null;
   const fields=/^([A-Za-z0-9/~]+)(?:\[([PNBRQpnbrq]{0,64})\])?$/.exec(board);
-  if(!fields||(!cfg.reserves&&fields[2]!==undefined)||(!cfg.reserves&&cfg.kings!=="nonroyal"&&fields[1].includes("~")))return null;
-  const ranks=fields[1].split("/");if(ranks.length!==8)return null;
+  if(!fields||(!cfg.reserves&&fields[2]!==undefined)||(variant==="standard"&&fields[1].includes("~")))return null;
+  const ranks=fields[1].split("/");if(ranks.length!==cfg.height)return null;
   const out=[];
   for(const rank of ranks){
-   if(!/^(?:[1-8pnbrqkPNBRQK]|[nbrqkNBRQK]~)+$/.test(rank)||
-      (cfg.kings!=="nonroyal"&&/[kK]~/.test(rank)))return null;
-   // A tilde marks a promoted piece, not an additional square.
-   const expanded=rank.replace(/~/g,"").replace(/[1-8]/g,x=>".".repeat(Number(x)));
-   if(expanded.length!==8)return null;
+   const tokens=rank.match(/[1-9][0-9]?|[A-Za-z]~?/g);
+   if(!tokens||tokens.join("")!==rank)return null;
+   const expanded=[];
+   for(const token of tokens){
+    if(/^[0-9]/.test(token)){
+     const n=Number(token);
+     if(n>cfg.width||expanded.length+n>cfg.width)return null;
+     expanded.push(...".".repeat(n));
+    }else{
+     const s=token[0].toUpperCase();
+     if(!cfg.symbols.includes(s)||(token.length===2&&(s==="P"||(s==="K"&&cfg.kings!=="nonroyal"))))return null;
+     expanded.push(token[0]);
+    }
+   }
+   if(expanded.length!==cfg.width)return null;
    out.push(...expanded);
   }
   const whiteKings=out.filter(x=>x==="K").length,blackKings=out.filter(x=>x==="k").length;
@@ -185,14 +194,14 @@
   create(color,variant="standard"){
    if(!["white","black","random"].includes(color))throw Error("Ungültige Farbe.");
    if(!validVariant(variant))throw Error("Unbekannte Schachvariante.");
-   send({type:"create",variant,color});
+   send({type:"create",variant,color,...(format.rectangularId(variant)?{boardFormat:format.capability}:{})});
   },
   join(code,variant){
    if(!validRoom(code))throw Error("Ungültiger Raumcode.");
    if(variant!==undefined&&!validVariant(variant))throw Error("Unbekannte Schachvariante.");
-   send(variant===undefined?{type:"join",room:code}:{type:"join",room:code,variant});
+   send({type:"join",room:code,boardFormat:format.capability,...(variant===undefined?{}:{variant})});
   },
-  resume(code,token){if(!validRoom(code)||!validToken(token))throw Error("Kein gültiger Wiedereinstieg.");send({type:"resume",room:code,token});},
+  resume(code,token){if(!validRoom(code)||!validToken(token))throw Error("Kein gültiger Wiedereinstieg.");send({type:"resume",room:code,token,boardFormat:format.capability});},
   move(uci){if(!room||!validMove(uci,variant))throw Error("Ungültiger Zug.");send({type:"move",room,revision,uci});},
   cancel(){if(room)send({type:"cancel",room,revision});},
   resign(){if(room)send({type:"resign",room,revision});}

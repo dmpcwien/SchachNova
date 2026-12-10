@@ -2,7 +2,7 @@ name: Build SchachNova signed release APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, schachnova-1.1-fertig, schachnova-online-1.2, schachnova-variants-1.3, schachnova-variants-1.3.1]
+    branches: [main, schachnova-1.1-fertig, schachnova-online-1.2, schachnova-variants-1.3, schachnova-variants-1.3.1, schachnova-geometry-1.3.2]
     tags: ['v*']
 permissions:
   contents: read
@@ -150,6 +150,7 @@ jobs:
           "$sdk/aapt" dump badging "$APK" > "$RUNNER_TEMP/chess-package.txt"
           grep -F "package: name='at.schachnova.app'" "$RUNNER_TEMP/chess-package.txt"
           grep -F 'advanced-variants-engine/ffish.wasm' <(unzip -Z1 "$APK")
+          grep -F 'assets/online-board-format.js' <(unzip -Z1 "$APK")
           grep -F 'assets/online-client.js' <(unzip -Z1 "$APK")
           grep -F 'assets/variant-bot.js' <(unzip -Z1 "$APK")
           grep -F 'assets/advanced-variants-engine/ffish-browser.js' <(unzip -Z1 "$APK")

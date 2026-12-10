@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { compileFunction } from 'node:vm';
 import { Chess } from 'chess.js';
+import format from '../app/src/main/assets/online-board-format.js';
 
 const LEGACY_FAIRY = Object.freeze({
   chess960: 'chess',
@@ -31,15 +32,15 @@ export const ONLINE_VARIANT_REGISTRY = shared?.ONLINE_VARIANT_REGISTRY ?? {};
 const FAIRY = Object.freeze({
   ...LEGACY_FAIRY,
   ...Object.fromEntries(Object.entries(ONLINE_VARIANT_REGISTRY)
-    .filter(([id, cfg]) => id !== 'standard' && cfg.online === true && cfg.width === 8 &&
-      cfg.height === 8 && cfg.symbols === 'PNBRQK' && cfg.notation === 'uci')
+    .filter(([id, cfg]) => id !== 'standard' && cfg.online === true && format.supportsShape({ ...cfg, id }) && cfg.notation === 'uci')
     .map(([id, cfg]) => [id, cfg.engine])),
 });
 export const ONLINE_VARIANTS = Object.freeze(['standard', ...Object.keys(FAIRY)]);
 const choices = new Set(ONLINE_VARIANTS);
 export const supportsVariant = value => choices.has(value);
-export const validUci = value => typeof value === 'string' &&
-  /^(?:[a-h][1-8][a-h][1-8][qrbnk]?|[PNBRQ]@[a-h][1-8])$/.test(value);
+export const validUci = (value, id) => supportsVariant(id) && format.validMove(value, {
+  ...format.geometry(id), id, kings: id === 'antichess' ? 'nonroyal' : 'both', reserves: id === 'crazyhouse',
+});
 export const colorName = value => value === 'w' || value === true ? 'white' : 'black';
 
 const files = 'abcdefgh';
@@ -172,7 +173,7 @@ class VariantGame {
     this.currentFen = this.board.fen(true);
     this.currentTurn = colorName(this.board.turn());
     this.legal = this.board.legalMoves().split(' ').filter(Boolean);
-    if (!this.legal.every(validUci)) throw Error('Unexpected online variant move');
+    if (!this.legal.every(move => validUci(move, this.variant))) throw Error('Unexpected online variant move');
     this.legalSet = new Set(this.legal);
   }
   turn() { return this.currentTurn; }

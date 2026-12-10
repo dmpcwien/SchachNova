@@ -21,7 +21,7 @@ function run() {
   assert.equal(rules.resolve("bughouse"), null);
   assert.equal(rules.registry.duck.online, false);
   assert.equal(rules.unavailable.bughouse.bot, false);
-  assert.equal(Object.keys(rules.ONLINE_VARIANT_REGISTRY).length, 14);
+  assert.equal(Object.keys(rules.ONLINE_VARIANT_REGISTRY).length, 16);
   for (const id of ["hoppelpoppel", "torpedo", "berolina", "nocastling"]) {
     const { width, height, symbols, kings } = rules.ONLINE_VARIANT_REGISTRY[id];
     assert.deepEqual({width,height,symbols,kings}, {width:8,height:8,symbols:"PNBRQK",kings:"both"});

@@ -1,6 +1,8 @@
 /* Wire descriptors are deliberately narrower than the complete rules registry.
  * Only variants whose board, figures and move syntax both clients can display
  * enter a room. Unsupported entries stay local/bot until adapters exist. */
+import format from "../app/src/main/assets/online-board-format.js";
+
 const base = {
   standard: ['Klassisch'], chess960: ['Schach960', { castling960:true }],
   threecheck: ['Drei-Schach', { checks:true }], kingofthehill: ['King of the Hill'],
@@ -14,16 +16,14 @@ export function roomCatalog(ids, registry = {}) {
     if (!/^[a-z][a-z0-9-]{0,29}$/.test(id)) continue;
     const builtin = Object.hasOwn(base, id) ? base[id] : null;
     const item = builtin
-      ? { width:8, height:8, label:builtin[0], kings:'both', ...builtin[1] }
+      ? { width:8, height:8, symbols:'PNBRQK', label:builtin[0], kings:'both', ...builtin[1] }
       : Object.hasOwn(registry, id) && registry[id];
-    if (!item || item.width !== 8 || item.height !== 8 || typeof item.label !== 'string' ||
+    if (!item || !format.supportsShape({ ...item, id }) || typeof item.label !== 'string' ||
         !item.label.trim() || item.label.length > 56) continue;
-    // Rule modules can explicitly certify the orthogonal frontend contract:
-    // conventional chess pieces and simple move/drop UCI on an 8x8 board.
     if (!builtin && (item.online !== true || item.notation !== 'uci' ||
-        item.symbols !== 'PNBRQK' || !['both','horde','atomic','nonroyal','fivecheck'].includes(item.kings))) continue;
+        !['both','horde','atomic','nonroyal','fivecheck'].includes(item.kings))) continue;
     variants.push({
-      id, label:item.label, width:8, height:8, notation:'uci', symbols:'PNBRQK',
+      id, label:item.label, width:item.width, height:item.height, notation:'uci', symbols:item.symbols,
       reserves:item.reserves === true, castling960:item.castling960 === true,
       checks:item.checks === true, kings:item.kings, ep:item.engine === 'berolina' ? 'berolina' : 'square',
     });

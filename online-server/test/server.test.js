@@ -251,12 +251,12 @@ test('stored variant is authoritative for each invitation, including old standar
   const rooms = await Promise.all(ONLINE_VARIANTS.map(async variant => {
     const white = await connect();
     const black = await connect();
-    white.send({ type: 'create', variant, color: 'white', fen: 'not accepted from clients' });
+    white.send({ type: 'create', variant, color: 'white', boardFormat: 'rect-v1', fen: 'not accepted from clients' });
     const joined = await white.get('joined');
     assert.equal(joined.variant, variant);
     black.send({ type: 'join', room: joined.room, variant: variant === 'standard' ? 'atomic' : 'standard' });
     assert.equal((await black.get('rejected')).code, 'variant_mismatch');
-    black.send({ type: 'join', room: joined.room });
+    black.send({ type: 'join', room: joined.room, boardFormat: 'rect-v1' });
     const joinedB = await black.get('joined');
     assert.equal(joinedB.variant, variant);
     const [whiteState, blackState] = await Promise.all([
@@ -362,8 +362,8 @@ test('server reports only authoritative room modes; legacy clients ignore extra 
   const catalog = await a.get('catalog');
   assert.equal(catalog.version, 1);
   assert.deepEqual(catalog.variants.map(item => item.id), ONLINE_VARIANTS);
-  assert.ok(catalog.variants.every(item => item.width === 8 && item.height === 8 &&
-    item.notation === 'uci' && item.symbols === 'PNBRQK'));
+  assert.ok(catalog.variants.every(item => item.width >= 6 && item.height >= 6 &&
+    item.notation === 'uci' && ['PNBRQK','PNBRQKAC','PNRQK'].includes(item.symbols)));
   assert.equal(catalog.variants.find(item => item.id === 'crazyhouse').reserves, true);
   a.send({type:'create',color:'white'});
   assert.equal((await a.get('joined')).variant, 'standard');
@@ -383,4 +383,28 @@ test('Berolina matches retain their two-square en passant field through resume',
   resumed.send({type:'resume',room,token});
   assert.equal((await resumed.get('joined')).variant, 'berolina');
   assert.equal((await resumed.get('state')).fen,moved.fen);
+});
+
+test('older clients cannot reserve an unrepresentable new board; updated guests and resume can', async t => {
+  const { connect } = await fixture(t);
+  const old = await connect(), host = await connect(), guest = await connect();
+  old.send({type:'create',color:'white',variant:'capablanca'});
+  assert.equal((await old.get('rejected')).code,'client_update_required');
+  host.send({type:'create',color:'white',variant:'capablanca',boardFormat:'rect-v1'});
+  const { room, token } = await host.get('joined');
+  old.send({type:'join',room});
+  assert.equal((await old.get('rejected')).code,'client_update_required');
+  guest.send({type:'join',room,boardFormat:'rect-v1'});
+  assert.equal((await guest.get('joined')).role,'black');
+  await host.get('state', m=>m.status==='playing');
+  host.send({type:'move',room,revision:0,uci:'j2j4'});
+  const moved = await guest.get('state',m=>m.revision===1);
+  assert.deepEqual(moved.moves,['j2j4']);
+  await host.close();
+  old.send({type:'resume',room,token});
+  assert.equal((await old.get('rejected')).code,'client_update_required');
+  const current = await connect();
+  current.send({type:'resume',room,token,boardFormat:'rect-v1'});
+  assert.equal((await current.get('joined')).role,'white');
+  assert.equal((await current.get('state')).fen,moved.fen);
 });

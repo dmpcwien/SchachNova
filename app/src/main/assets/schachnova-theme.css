@@ -1138,6 +1138,9 @@ body.nova-board-only-open{overflow:hidden!important;overscroll-behavior:none}
  width:var(--board-view-size)!important;height:auto!important;max-width:none!important;max-height:none!important;
  margin:0!important;box-sizing:border-box!important
 }
+#novaOnlineScreen.nova-board-only:has(#novaOnlineBoard[data-cols="10"]){
+ --board-view-size:min(var(--board-view-width),calc(var(--board-view-height)*1.25));
+}
 .nova-board-only .nova-fullscreen-exit{
  position:absolute!important;top:calc(4px + var(--board-safe-top,env(safe-area-inset-top,0px)));right:calc(4px + env(safe-area-inset-right,0px));width:44px;min-width:44px;min-height:44px;padding:0!important;
  z-index:1;display:grid;place-items:center;border:1px solid #7a9fc3;border-radius:10px;

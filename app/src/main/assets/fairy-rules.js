@@ -9,11 +9,11 @@
   else root.SchachNovaFairyRules = api;
 })(typeof globalThis === "object" ? globalThis : this, function () {
   const SOURCE = "https://github.com/fairy-stockfish/Fairy-Stockfish/blob/43b66c8abfebfcab893a3a4c349aa790d18df148/src/variant.cpp";
-  // Only these orthodox-art/8x8 modes have a matching online board protocol.
+  // Only modes with a tested matching online board protocol are exposed.
   // Local rule coverage is broader than product support for a game mode.
   const onlineReady = new Set([
     "standard", "chess960", "kingofthehill", "threecheck", "atomic", "crazyhouse",
-    "horde", "racingkings", "hoppelpoppel", "torpedo", "berolina", "nocastling", "antichess", "fivecheck"
+    "horde", "racingkings", "hoppelpoppel", "torpedo", "berolina", "nocastling", "antichess", "fivecheck", "losalamos", "capablanca"
   ]);
   const installedBot = new Set(["standard", "kingofthehill", "threecheck", "fivecheck", "antichess", "atomic", "torpedo"]);
   const variant = (engine, label, width = 8, height = width, options = {}) => ({
@@ -80,7 +80,7 @@
   )));
   const ONLINE_VARIANT_REGISTRY = Object.freeze(Object.assign(Object.create(null), Object.fromEntries(
     Object.entries(registry).filter(([, descriptor]) => descriptor.online).map(([id, descriptor]) => [id, Object.freeze({
-      ...descriptor, symbols: "PNBRQK", kings: id === "horde" ? "black-only" : id === "atomic" ? "atomic" :
+      ...descriptor, symbols: id === "capablanca" ? "PNBRQKAC" : id === "losalamos" ? "PNRQK" : "PNBRQK", kings: id === "horde" ? "black-only" : id === "atomic" ? "atomic" :
         id === "antichess" ? "nonroyal" : id === "fivecheck" ? "fivecheck" : "both",
       checks: id === "threecheck" || id === "fivecheck"
     })])

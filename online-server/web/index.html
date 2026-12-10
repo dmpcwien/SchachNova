@@ -9,7 +9,8 @@
   <title>SchachNova | Online mit Freunden</title>
   <link rel="stylesheet" href="online-game.css">
   <link rel="stylesheet" href="browser.css">
-  <script defer src="online-client.js"></script>
+  <script defer src="online-board-format.js"></script>
+<script defer src="online-client.js"></script>
   <script defer src="online-game.js"></script>
   <script defer src="browser.js"></script>
 </head>
@@ -93,7 +94,7 @@
         <h2>Bauernumwandlung</h2><p>Wähle die neue Figur.</p>
         <div class="nova-online-row">
           <button type="button" data-online-piece="q">Dame</button><button type="button" data-online-piece="r">Turm</button>
-          <button type="button" data-online-piece="b">Läufer</button><button type="button" data-online-piece="n">Springer</button><button type="button" data-online-piece="k" hidden>König</button>
+          <button type="button" data-online-piece="b">Läufer</button><button type="button" data-online-piece="n">Springer</button><button type="button" data-online-piece="k" hidden>König</button><button type="button" data-online-piece="a" hidden>Erzbischof</button><button type="button" data-online-piece="c" hidden>Kanzler</button>
           <button type="button" id="novaOnlineCancelPromotion">Abbrechen</button>
         </div>
       </dialog>

@@ -18,11 +18,12 @@ const assets = new Map([
   ['/play/', [own, 'index.html', 'text/html; charset=utf-8']],
   ['/play/browser.css', [own, 'browser.css', 'text/css; charset=utf-8']],
   ['/play/browser.js', [own, 'browser.js', 'text/javascript; charset=utf-8']],
+  ['/play/online-board-format.js', [shared, 'online-board-format.js', 'text/javascript; charset=utf-8']],
   ['/play/online-client.js', [shared, 'online-client.js', 'text/javascript; charset=utf-8']],
   ['/play/online-game.js', [shared, 'online-game.js', 'text/javascript; charset=utf-8']],
   ['/play/online-game.css', [shared, 'online-game.css', 'text/css; charset=utf-8']],
 ]);
-for (const color of ['w', 'b']) for (const piece of 'PNBRQK') {
+for (const color of ['w', 'b']) for (const piece of 'PNBRQKAC') {
   const file = 'pieces/' + color + piece + '.svg';
   assets.set('/play/' + file, [shared, file, 'image/svg+xml']);
 }

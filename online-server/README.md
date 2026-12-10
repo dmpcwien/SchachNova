@@ -100,3 +100,12 @@ Ratenbegrenzungen am Reverse-Proxy sowie persistente Spielräume sinnvoll.
 - Wenn npm lokal nicht ins Standard-Cacheverzeichnis schreiben kann, einen
   beschreibbaren Pfad mit `npm --cache /tmp/schachnova-npm ci` verwenden. Das ist
   eine Eigenschaft des Entwicklungsrechners, keine Servervoraussetzung.
+
+### Unterschiedliche Brettgrößen (App 1.3.2)
+Los Alamos (6×6) und Capablanca (10×8) verwenden die gepinnten Fairy-Stockfish-Regeln.
+Der Katalog bleibt Version 1: ältere Apps ignorieren die neuen Formate, können
+aber weiterhin ihre bisherigen Partien spielen. Erstellen, Beitreten und
+Wiederverbinden in den beiden neuen Varianten erfordern `boardFormat: "rect-v1"`.
+Damit kann ein älterer Client keinen Platz in einem Raum belegen, dessen Brett
+er nicht anzeigen kann. PC und Android verwenden dieselbe Darstellung und
+denselben Decoder; Züge werden ausschließlich vom Server freigegeben.

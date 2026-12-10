@@ -129,7 +129,7 @@ try:
   if os.environ.get("CHESS_TEST_EXPANDED"):
    for mode,label in [('antichess','Räuberschach'),('fivecheck','Fünf-Schach')]:
     phone.locator('#novaOnlineNew').click()
-    expect(phone.locator('#onlineVariant option')).to_have_count(14)
+    expect(phone.locator('#onlineVariant option')).to_have_count(16)
     phone.locator('#onlineVariant').select_option(mode)
     phone.locator('#novaOnlineColor').select_option('white')
     phone.locator('#novaOnlineCreate').click()
@@ -160,6 +160,97 @@ try:
     expect(phone.locator('#novaOnlineStatus')).to_contain_text('Du gewinnst')
    assert not errors, errors
    print('PASS: live catalog, Antichess forced capture, Five-Check countdown on both clients.')
+
+  if os.environ.get("CHESS_TEST_EXPANDED"):
+   for mode,label,cols,rows,white_start in [
+    ('losalamos','Los-Alamos-Schach',6,6,'a6'),
+    ('capablanca','Capablanca-Schach',10,8,'a8'),
+   ]:
+    phone.locator('#novaOnlineNew').click()
+    phone.locator('#onlineVariant').select_option(mode)
+    phone.locator('#novaOnlineColor').select_option('white')
+    phone.locator('#novaOnlineCreate').click()
+    expect(phone.locator('#novaOnlineStatus')).to_contain_text('Warte auf deinen Mitspieler')
+    code=phone.locator('#novaOnlineCode').input_value()
+    desktop.goto(base+'/play#'+code,wait_until='domcontentloaded',timeout=45000)
+    desktop.locator('#novaOnlineJoin').click()
+    expect(desktop.locator('#novaOnlineSide')).to_contain_text(label)
+    phone.get_by_role('button',name='Schachbrett im Vollbild anzeigen').click()
+    expect(phone.locator('#novaOnlineHeader')).to_be_hidden()
+    for page,first in [(phone,white_start),(desktop,f'{chr(96+cols)}1')]:
+     cells=page.locator('#novaOnlineBoard > .sq')
+     expect(cells).to_have_count(cols*rows)
+     expect(cells.first).to_have_attribute('data-square',first)
+     assert page.locator('#novaOnlineBoard').evaluate('(board) => getComputedStyle(board).gridTemplateColumns.split(/ +/).length')==cols
+     box=cells.first.bounding_box()
+     assert abs(box['width']-box['height']) < 2, box
+     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
+    if mode=='losalamos':
+     play(phone,'f2','f4')
+     expect(square(phone,'f2')).to_have_attribute('data-piece','P')
+     play(phone,'f2','f3')
+     expect(square(desktop,'f3')).to_have_attribute('data-piece','P')
+     play(desktop,'a5','a4')
+     expect(square(phone,'a4')).to_have_attribute('data-piece','p')
+     retained='f3'
+    else:
+     for field,kind in [('c1','A'),('h1','C')]:
+      expect(square(phone,field)).to_have_attribute('data-piece',kind)
+      assert square(phone,field).locator('img').evaluate('(img) => img.complete && img.naturalWidth > 0')
+      expect(square(desktop,field)).to_have_attribute('data-piece',kind)
+      assert square(desktop,field).locator('img').evaluate('(img) => img.complete && img.naturalWidth > 0')
+     for wf,wt,bf,bt in [('h2','h3','a7','a6'),('g1','h2','b7','b6'),('h1','i3','c7','c6'),('i1','j3','d7','d6')]:
+      play(phone,wf,wt)
+      expect(square(desktop,wt)).not_to_have_attribute('data-piece','.')
+      play(desktop,bf,bt)
+      expect(square(phone,bt)).to_have_attribute('data-piece','p')
+     play(phone,'f1','i1')
+     expect(square(desktop,'i1')).to_have_attribute('data-piece','K')
+     expect(square(desktop,'h1')).to_have_attribute('data-piece','R')
+     retained='i1'
+    assert phone.evaluate('schachNovaGoBack()')
+    desktop.reload(wait_until='domcontentloaded',timeout=45000)
+    desktop.locator('#novaOnlineResume').click()
+    expect(square(desktop,retained)).not_to_have_attribute('data-piece','.')
+    square(desktop,f'{chr(96+cols)}1').focus()
+    desktop.keyboard.press('ArrowDown')
+    expect(square(desktop,f'{chr(96+cols)}2')).to_be_focused()
+    desktop.locator('#novaOnlineResign').click()
+    desktop.locator('#novaOnlineConfirmResign').click()
+    expect(phone.locator('#novaOnlineStatus')).to_contain_text('Du gewinnst')
+   assert not errors, errors
+   print('PASS: 6×6 and 10×8 Android layout vs PC, piece art, legal moves/castling, orientation, full-screen, and resume.')
+
+  if os.environ.get("CHESS_TEST_EXPANDED"):
+   for mode,label,line,dest,kind,available in [
+    ('losalamos','Los-Alamos-Schach','a2a3 b5b4 a3b4 f5f4 b4b5 f4f3 b5a6','a6','N','nqr'),
+    ('capablanca','Capablanca-Schach','a2a4 b7b5 a4b5 j7j6 b5b6 j6j5 b6b7 j5j4 b7a8','a8','A','abcnqr'),
+   ]:
+    phone.locator('#novaOnlineNew').click()
+    phone.locator('#onlineVariant').select_option(mode)
+    phone.locator('#novaOnlineCreate').click()
+    expect(phone.locator('#novaOnlineStatus')).to_contain_text('Warte auf deinen Mitspieler')
+    code=phone.locator('#novaOnlineCode').input_value()
+    desktop.goto(base+'/play#'+code,wait_until='domcontentloaded',timeout=45000)
+    desktop.locator('#novaOnlineJoin').click()
+    expect(phone.locator('#novaOnlineSide')).to_contain_text(label)
+    moves=re.findall(r'([a-j][1-8])([a-j][1-8])',line)
+    for i,(start,end) in enumerate(moves[:-1]):
+     mover,other=(phone,desktop) if i%2==0 else (desktop,phone)
+     play(mover,start,end)
+     expect(square(other,end)).to_have_attribute('data-piece','P' if i%2==0 else 'p')
+    play(phone,*moves[-1])
+    expect(phone.locator('#novaOnlinePromotion')).to_be_visible()
+    shown=phone.locator('#novaOnlinePromotion [data-online-piece]:visible').evaluate_all('(buttons)=>buttons.map(b=>b.dataset.onlinePiece).sort().join("")')
+    assert shown==available,shown
+    phone.locator(f'#novaOnlinePromotion [data-online-piece="{kind.lower()}"]').click()
+    expect(square(desktop,dest)).to_have_attribute('data-piece',kind)
+    expect(square(phone,dest)).to_have_attribute('data-piece',kind)
+    desktop.locator('#novaOnlineResign').click()
+    desktop.locator('#novaOnlineConfirmResign').click()
+    expect(phone.locator('#novaOnlineStatus')).to_contain_text('Du gewinnst')
+   assert not errors, errors
+   print('PASS: variant-specific promotions from the actual starting positions, synchronized on both clients.')
 
 finally:
  static.shutdown()

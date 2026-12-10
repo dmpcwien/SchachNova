@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import { serveBrowserAsset } from './browser-static.js';
 import { pathToFileURL } from 'node:url';
 import * as rules from './rules.js';
+import format from '../app/src/main/assets/online-board-format.js';
 import { roomCatalog } from './variant-catalog.js';
 const { createGame, supportsVariant, validUci } = rules;
 const catalog = roomCatalog(rules.ONLINE_VARIANTS, rules.ONLINE_VARIANT_REGISTRY);
@@ -136,11 +137,18 @@ export function makeServer({
   function pregame(ws, msg) {
     if (ws.room) return reject(ws, 'already_joined', 'Du bist bereits in einem Spielraum.');
     expireRooms();
+    function canUse(variant) {
+      return !format.rectangularId(variant) || msg.boardFormat === format.capability;
+    }
+    function requireUpdate() {
+      return reject(ws, 'client_update_required', 'Diese Variante braucht die neue SchachNova-App oder den PC-Browser.');
+    }
     if (msg.type === 'create') {
       const variant = msg.variant === undefined ? 'standard' : msg.variant;
       if (!supportsVariant(variant) || !listedVariants.has(variant)) {
         return reject(ws, 'variant_unsupported', 'Diese Variante ist online nicht verfügbar.');
       }
+      if (!canUse(variant)) return requireUpdate();
       if (!['white', 'black', 'random'].includes(msg.color)) {
         return reject(ws, 'bad_color', 'Ungültige Farbwahl.');
       }
@@ -162,12 +170,14 @@ export function makeServer({
       const side = room && typeof token === 'string' && reconnectToken.test(token)
         && SIDES.find(name => room.seats[name] && secretEquals(room.seats[name].token, token));
       if (!side) return reject(ws, 'resume_failed', 'Der Spielerplatz konnte nicht wiederhergestellt werden.');
+      if (!canUse(room.variant)) return requireUpdate();
       return attach(ws, room, side);
     }
     if (!room || room.status === 'cancelled') return reject(ws, 'not_found', 'Kein Spielraum mit diesem Einladungs-Code gefunden.');
     if (msg.variant !== undefined && msg.variant !== room.variant) {
       return reject(ws, 'variant_mismatch', 'Der Einladungscode gehört zu einer anderen Schachvariante.');
     }
+    if (!canUse(room.variant)) return requireUpdate();
     const side = SIDES.find(name => !room.seats[name]);
     if (!side) return reject(ws, 'room_full', 'Beide Spielerplätze sind bereits vergeben.');
     return attach(ws, room, side);
@@ -213,7 +223,7 @@ export function makeServer({
       if (room.game.turn() !== side) {
         return reject(ws, 'out_of_turn', 'Dein Gegenüber ist am Zug.');
       }
-      if (!validUci(msg.uci)) {
+      if (!validUci(msg.uci, room.variant)) {
         return reject(ws, 'illegal_move', 'Der Zug ist ungültig.');
       }
       if (!room.game.play(msg.uci)) return reject(ws, 'illegal_move', 'Dieser Zug ist nicht erlaubt.');

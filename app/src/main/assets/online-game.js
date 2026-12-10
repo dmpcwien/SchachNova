@@ -5,15 +5,26 @@
  const $=id=>document.getElementById(id);
  const home=$("homeScreen"),screen=$("novaOnlineScreen"),board=$("novaOnlineBoard");
  if(!net||!home||!screen||!board)return;
- const key="schachnova.online.seat.v1", files="abcdefgh";
- const pieceNames={p:"Bauer",n:"Springer",b:"Läufer",r:"Turm",q:"Dame",k:"König"};
+ const key="schachnova.online.seat.v1",format=window.SchachNovaOnlineBoardFormat;
+ const pieceNames={p:"Bauer",n:"Springer",b:"Läufer",r:"Turm",q:"Dame",k:"König",a:"Erzbischof",c:"Kanzler"};
  const color=c=>c==="white"?"Weiß":"Schwarz";
- const pos=(i)=>files[i%8]+String(8-(i>>3));
- const order=Array.from({length:64},(_,i)=>i);
- const buttons=order.map(i=>{
-  const b=document.createElement("button");b.type="button";b.dataset.square=pos(i);b.className="sq";
-  b.addEventListener("click",()=>choose(b.dataset.square));return b;
- });board.append(...buttons);
+ let buttons=[],boardShape="";
+ function sizeBoard(g){
+  const shape=g.width+"×"+g.height;
+  if(shape===boardShape)return;
+  boardShape=shape;
+  board.dataset.cols=g.width;board.dataset.rows=g.height;
+  for(const node of [screen,$("novaOnlineBoardWrap"),board]){
+   node.style.setProperty("--board-cols",g.width);
+   node.style.setProperty("--board-rows",g.height);
+  }
+  board.setAttribute("aria-label","Online-Schachbrett · "+shape);
+  buttons=Array.from({length:g.width*g.height},()=>{
+   const b=document.createElement("button");b.type="button";b.className="sq";
+   b.addEventListener("click",()=>choose(b.dataset.square));return b;
+  });
+  board.replaceChildren(...buttons);
+ }
  let snapshot=null,selected=null,request=null,retry=0,reconnect=0,timeout=0,busy=false,seen=false;
  let lastTrigger=null,drag=null,suppressTap=0,awaiting=null;
  const variantSelect=$("onlineVariant"),pocketsBySide={white:$("onlinePocketsWhite"),black:$("onlinePocketsBlack")};
@@ -171,16 +182,19 @@
   if(!snapshot)return;
   const s=snapshot,last=net.moveSquares(s.moves.at(-1)),legal=(!busy&&net.state.connected)?s.legalMoves:[];
   const choices=new Set(legal.map(net.moveSquares).filter(([from])=>from===selected).map(([,to])=>to));
+  const g=net.variantInfo(s.variant);
+  sizeBoard(g);
   renderPockets(s,legal);
-  (s.role==="black"?[...order].reverse():order).forEach((i,j)=>{
-   const b=buttons[j], f=s.board[i],square=pos(i),colored=f!==".",team=f===f.toUpperCase()?"w":"b";
+  buttons.forEach((b,j)=>{
+   const i=s.role==="black"?buttons.length-j-1:j;
+   const f=s.board[i],square=format.square(i,g),colored=f!==".",team=f===f.toUpperCase()?"w":"b";
    b.dataset.square=square;
-   const cls="sq "+(((i>>3)+(i%8))%2===0?"light":"dark")+
+   const cls="sq "+((Math.floor(i/g.width)+i%g.width)%2===0?"light":"dark")+
     (last.includes(square)?" lastmove":"")+
     (selected===square?" selected":"")+(choices.has(square)?" target":"");
    if(b.className!==cls)b.className=cls;
    const castlingTarget=choices.has(square)&&net.variantInfo(s.variant)?.castling960&&selected&&
-    f.toLowerCase()==="r"&&s.board[files.indexOf(selected[0])+(8-Number(selected[1]))*8]?.toLowerCase()==="k";
+    f.toLowerCase()==="r"&&s.board[format.index(selected,g)]?.toLowerCase()==="k";
    const dropTarget=choices.has(square)&&selected?.endsWith("@");
    const label=square+(colored?", "+pieceNames[f.toLowerCase()]+(team==="w"?" Weiß":" Schwarz"):", leer")+
     (castlingTarget?" · Rochade":dropTarget?" · Einsetzfeld":"");
@@ -241,7 +255,7 @@
   if(options.length>1){
    const dialog=$("novaOnlinePromotion"),revision=snapshot.revision,current=snapshot.room;
    for(const button of dialog.querySelectorAll("[data-online-piece]")){
-    const m=options.find(x=>x[4]===button.dataset.onlinePiece);button.hidden=!m;
+    const m=options.find(x=>format.splitMove(x)[2]===button.dataset.onlinePiece);button.hidden=!m;
     button.onclick=()=>{closePromotion();if(snapshot?.revision===revision&&snapshot?.room===current&&m)move(m);};
    }
    dialog.showModal();return;
@@ -322,7 +336,7 @@
  // Pointer motion supplements tap-to-move; server validation is still required.
  board.addEventListener("pointerdown",e=>{
   const square=e.target.closest("[data-square]")?.dataset.square;
-  if(e.button===0&&snapshot?.legalMoves.some(m=>m.startsWith(square||"--")))drag={id:e.pointerId,x:e.clientX,y:e.clientY,square};
+  if(e.button===0&&snapshot?.legalMoves.some(m=>net.moveSquares(m)[0]===square))drag={id:e.pointerId,x:e.clientX,y:e.clientY,square};
  });
  board.addEventListener("pointercancel",()=>{drag=null;});
  board.addEventListener("pointerup",e=>{

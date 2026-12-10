@@ -23,10 +23,9 @@
   }
 
   function dimensions(boardCells) {
-    const columns = getComputedStyle(board).gridTemplateColumns.split(/\s+/).length;
-    const cols = boardCells.length === 80 ? 10 : [8, 10].includes(columns) && boardCells.length % columns === 0
-      ? columns : 8;
-    return {cols, rows: boardCells.length / cols};
+    const cols = Number(board.dataset.cols);
+    const rows = Number(board.dataset.rows);
+    return cols*rows===boardCells.length?{cols,rows}:{cols:8,rows:boardCells.length/8};
   }
 
   function syncBoard() {

@@ -9,7 +9,7 @@
 .nova-online-panel{background:#102840;border:1px solid #477399;border-radius:12px;padding:12px;margin:9px 0;min-width:0}
 #novaOnlineStatus{min-height:2.7em;font-weight:650}
 #novaOnlineBoardWrap{width:min(100%,500px);margin-inline:auto;min-width:0}
-#novaOnlineBoard{width:100%;height:auto;max-width:none;aspect-ratio:1/1;touch-action:none}
+#novaOnlineBoard{width:100%;height:auto;max-width:none;aspect-ratio:var(--board-cols,8)/var(--board-rows,8)!important;grid-template-columns:repeat(var(--board-cols,8),minmax(0,1fr))!important;grid-template-rows:repeat(var(--board-rows,8),minmax(0,1fr))!important;touch-action:none}
 #novaOnlineBoardTools{margin-bottom:7px}
 #novaOnlineScreen form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}
 #novaOnlineScreen form label{display:grid;gap:4px;min-width:0}
