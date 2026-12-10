@@ -16,6 +16,8 @@ const botAssets = new Map([
     ['/play/assets/advanced-variants-engine/' + file, [shared, 'advanced-variants-engine/' + file, type]]),
 ]);
 const assets = new Map([
+  ['/play/online-rules-card.js', [shared, 'online-rules-card.js', 'text/javascript; charset=utf-8']],
+  ['/play/online-rules-card.css', [shared, 'online-rules-card.css', 'text/css; charset=utf-8']],
   ['/play/tandem', [own, 'tandem.html', 'text/html; charset=utf-8']],
   ['/play/tandem/', [own, 'tandem.html', 'text/html; charset=utf-8']],
   ['/play/tandem-online.js', [shared, 'tandem-online.js', 'text/javascript; charset=utf-8']],

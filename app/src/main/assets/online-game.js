@@ -30,6 +30,13 @@
  let lastTrigger=null,drag=null,suppressTap=0,awaiting=null;
  const variantSelect=$("onlineVariant"),pocketsBySide={white:$("onlinePocketsWhite"),black:$("onlinePocketsBlack")};
  const preference="schachnova.online.variant.v1",pocketPieces="PNBRQ";
+ const ruleCard=window.SchachNovaOnlineRulesCard;
+ const lobbyCard=ruleCard?.mount($("onlineRulesLobby"));
+ const matchCard=ruleCard?.mount($("onlineRulesMatch"),{collapsible:true});
+ function syncLobbyRules(){
+  const id=variantSelect?.value;
+  if(id)lobbyCard?.(id,net.variants[id]||id);
+ }
  function updateVariants(){
   if(!variantSelect)return;
   const selectedVariant=variantSelect.value;
@@ -41,10 +48,11 @@
    if(net.validVariant(prior))variantSelect.value=prior;
    else if(net.validVariant(selectedVariant))variantSelect.value=selectedVariant;
   }catch{}
+  syncLobbyRules();
  }
  updateVariants();
  if(variantSelect){
-  variantSelect.addEventListener("change",()=>{try{localStorage.setItem(preference,variantSelect.value);}catch{}});
+  variantSelect.addEventListener("change",()=>{try{localStorage.setItem(preference,variantSelect.value);}catch{}syncLobbyRules();});
  }
  const pocketViews=Object.fromEntries(Object.entries(pocketsBySide).map(([side,pocket])=>{
   if(!pocket)return [side,null];
@@ -181,6 +189,7 @@
  function closePromotion(){const d=$("novaOnlinePromotion");if(d.open)d.close();}
  function render(){
   if(!snapshot)return;
+  matchCard?.(snapshot.variant,net.variants[snapshot.variant]||snapshot.variant);
   const s=snapshot,last=net.moveSquares(s.moves.at(-1)),legal=(!busy&&net.state.connected)?s.legalMoves:[];
   const staged=s.variant==="duck"&&duckDraft&&duckDraft.revision===s.revision&&!busy&&net.state.connected?duckDraft:null;
   const choices=staged?new Set(staged.targets):new Set(legal.map(net.moveSquares).filter(([from])=>from===selected).map(([,to])=>to));
@@ -325,6 +334,7 @@
   try{localStorage.setItem(preference,id);}catch{}
   open(trigger);
   variantSelect.value=id;
+  syncLobbyRules();
   return true;
  };
  $("novaOnlineBack").onclick=close;

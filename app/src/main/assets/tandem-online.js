@@ -186,6 +186,7 @@
     const newRoom = button("Einladung erstellen", create, null, "tn-primary");
     newRoom.type = "submit";
     create.onsubmit = e => { e.preventDefault(); identity = state = null; connect({ type: "create", seat: preference.value, minutes: +time.value }); };
+    window.SchachNovaOnlineRulesCard?.mount(el("div", "tn-rules", "", lobby))("bughouse", "Tandemschach");
     const join = el("form", "tn-panel", "", lobby);
     el("h2", "", "Partie beitreten", join);
     enter = field("input", "Code oder Einladungslink", join, "tandemJoinCode");
@@ -237,6 +238,7 @@
     leave = button("Raum verlassen", controls, () => confirm("Diese Einladung verlassen?", () => emit(state.host === identity?.seat ? "cancel" : "leave")));
     resign = button("Aufgeben", controls, () => confirm("Damit verliert dein Team auf beiden Brettern. Wirklich aufgeben?", () => emit("resign")));
     restart = button("Neue Tandempartie", controls, reset);
+    window.SchachNovaOnlineRulesCard?.mount(el("div", "", "", match), { collapsible: true })("bughouse", "Tandemschach");
     dialog = el("dialog", "tn-dialog", "", root);
     dialog.setAttribute("aria-label", "Tandemschach: Auswahl");
     setInterval(() => { if (!root.hidden && state?.status === "playing") drawClocks(); }, 200);

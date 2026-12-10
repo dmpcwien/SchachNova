@@ -58,3 +58,4 @@
  .tn-lobby,.tn-boards{grid-template-columns:repeat(2,minmax(0,1fr))}
  .tn-board-card:not(.tn-active-board){display:block}
 }
+@media(min-width:730px){.tn-rules{grid-column:1/-1;order:1}}

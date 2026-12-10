@@ -7,12 +7,13 @@
   <meta name="description" content="SchachNova am Computer und Smartphone spielen. Ohne Konto mit Einladungscode oder Einladungslink.">
   <base href="/play/">
   <title>SchachNova | Online mit Freunden</title>
-  <link rel="stylesheet" href="online-game.css">
+  <link rel="stylesheet" href="online-game.css"><link rel="stylesheet" href="online-rules-card.css">
   <link rel="stylesheet" href="browser.css">
   <script defer src="online-board-format.js"></script>
 <script defer src="duck-rules.js"></script>
   <script defer src="online-duck-format.js"></script>
   <script defer src="online-client.js"></script>
+  <script defer src="online-rules-card.js"></script>
   <script defer src="online-game.js"></script>
   <script defer src="browser.js"></script>
 </head>
@@ -46,6 +47,7 @@
             <label for="novaOnlineColor">Meine Farbe<select id="novaOnlineColor"><option value="random">Zufall</option><option value="white">Weiß</option><option value="black">Schwarz</option></select></label>
           </div>
           <button type="button" class="primary" id="novaOnlineCreate">Einladung erstellen</button>
+    <div id="onlineRulesLobby"></div>
         </section>
         <section class="nova-online-panel" aria-labelledby="joinTitle">
           <h2 id="joinTitle">Partie beitreten</h2>
@@ -87,7 +89,8 @@
           <button type="button" id="novaOnlineCancelInvite" hidden>Einladung verwerfen</button>
           <button type="button" id="novaOnlineNew" hidden>Neue Partie</button>
         </div>
-        <div id="novaOnlineResignConfirm" class="nova-online-panel" hidden>
+        <div id="onlineRulesMatch"></div>
+      <div id="novaOnlineResignConfirm" class="nova-online-panel" hidden>
           <p>Diese Online-Partie wirklich aufgeben?</p>
           <div class="nova-online-row"><button type="button" id="novaOnlineCancelResign">Weiter spielen</button>
           <button type="button" id="novaOnlineConfirmResign">Ja, aufgeben</button></div>

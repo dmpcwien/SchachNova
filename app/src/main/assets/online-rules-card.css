@@ -1,0 +1,36 @@
+.nova-rule-card {
+  box-sizing: border-box;
+  min-width: 0;
+  margin: 12px 0;
+  padding: 14px;
+  border: 1px solid #477f8d;
+  border-radius: 14px;
+  background: #10283a;
+  color: #eff8ff;
+}
+.nova-rule-card h3,.nova-rule-card summary {
+  margin: 0 0 10px;
+  font: 700 1.075rem/1.35 system-ui,sans-serif;
+  color: #a1e5d9;
+}
+.nova-rule-card summary {cursor:pointer;padding:4px 0}
+.nova-rule-card:not([open]) > summary {margin-bottom:0}
+.nova-rule-scroll {
+  box-sizing: border-box;
+  min-height: 120px;
+  max-height: clamp(164px,31vh,242px);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 4px 8px 12px 2px;
+  overflow-wrap: anywhere;
+  color: #f0f7ff;
+  scrollbar-color: #83b8be #142c40;
+}
+.nova-rule-scroll:focus-visible {outline:2px solid #a1e5d9;outline-offset:3px;border-radius:4px}
+.nova-rule-scroll h4 {font:700 .96rem/1.3 system-ui,sans-serif;margin:12px 0 4px;color:#c6e8f4}
+.nova-rule-scroll h4:first-child {margin-top:0}
+.nova-rule-scroll p {font:400 .94rem/1.53 system-ui,sans-serif;margin:0;color:#e3edf6}
+.nova-rule-hint {margin-top:8px;display:block;color:#a8c6d6;font-size:.78rem}
+.nova-rule-hint[hidden],.nova-board-only .nova-rule-card,.browser-board-expanded .nova-rule-card,
+.tn-root[data-tn-fullscreen] .nova-rule-card {display:none!important}
