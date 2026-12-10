@@ -23,7 +23,7 @@
   const entries=m.variants.filter(v=>v&&typeof v.id==="string"&&/^[a-z][a-z0-9-]{0,29}$/.test(v.id)&&
    typeof v.label==="string"&&v.label.trim()&&v.label.length<=56&&format.supportsShape(v)&&
    (v.id==='duck'?duck&&v.notation==='uci-duck'&&!v.reserves&&!v.castling960&&!v.checks&&v.kings==='atomic':v.notation==='uci')&&
-   (!format.rectangularId(v.id)||(!v.reserves&&!v.castling960&&!v.checks&&v.kings==="both"&&(!v.ep||v.ep==="square")))&&["both","horde","atomic","nonroyal","fivecheck"].includes(v.kings)&&
+   (!format.rectangularId(v.id)||(v.reserves===Boolean(format.handPieces(v.id))&&!v.castling960&&!v.checks&&v.kings==="both"&&(!v.ep||v.ep==="square")))&&["both","horde","atomic","nonroyal","fivecheck"].includes(v.kings)&&
    (v.ep===undefined||["square","berolina"].includes(v.ep))&&typeof v.reserves==="boolean"&&typeof v.castling960==="boolean"&&typeof v.checks==="boolean");
   if(!entries.some(v=>v.id==="standard")||new Set(entries.map(v=>v.id)).size!==entries.length)return false;
   descriptors=Object.freeze(Object.fromEntries(entries.map(v=>[v.id,Object.freeze({
@@ -55,7 +55,7 @@
   }catch{}
  }
  const names=new Set(["waiting","playing","checkmate","variant_win","draw","resigned","cancelled"]);
- const colors=new Set(["white","black"]),pocketPieces="PNBRQ";
+ const colors=new Set(["white","black"]);
  const validRoom=s=>typeof s==="string"&&/^[A-Z0-9_-]{6,40}$/.test(s);
  const validToken=s=>typeof s==="string"&&/^[a-zA-Z0-9_-]{24,128}$/.test(s);
  const validVariant=s=>typeof s==="string"&&Object.hasOwn(variants,s);
@@ -93,8 +93,9 @@
    (!tail[0].startsWith("+")&&counterPattern.test(tail[0])?tail.shift():
     tail.at(-1).startsWith("+")&&counterPattern.test(tail.at(-1))?tail.pop():null);
   if(tail.length!==2||!tail.every(x=>/^\d+$/.test(x)))return null;
-  const fields=/^([A-Za-z0-9/~]+)(?:\[([PNBRQpnbrq]{0,64})\])?$/.exec(board);
-  if(!fields||(!cfg.reserves&&fields[2]!==undefined)||(variant==="standard"&&fields[1].includes("~")))return null;
+  const fields=/^([A-Za-z0-9/~]+)(?:\[([A-Za-z]{0,64})\])?$/.exec(board);
+  const handPieces=format.handPieces(variant,cfg.reserves);
+  if(!fields||(!cfg.reserves&&fields[2]!==undefined)||[...(fields[2]||"")].some(c=>!handPieces.includes(c.toUpperCase()))||(variant==="standard"&&fields[1].includes("~")))return null;
   const ranks=fields[1].split("/");if(ranks.length!==cfg.height)return null;
   const out=[];
   for(const rank of ranks){
@@ -128,7 +129,8 @@
   return {board:out,pockets,turn:turn==="w"?"white":"black",counters:counters||null};
  }
  function decodeFen(fen,variant="standard",status="playing"){return decodePosition(fen,variant,status)?.board||null;}
- function readPockets(raw,fallback){
+ function readPockets(raw,fallback,variant){
+  const pocketPieces=format.handPieces(variant,true);
   if(raw===undefined)return fallback;
   if(!raw||typeof raw!=="object")return null;
   const pockets={white:{},black:{}};
@@ -172,10 +174,10 @@
    }else if(m?.type==="state"&&room&&m.room===room&&m.variant===variant&&rev(m.revision)&&m.revision>=revision&&
      names.has(m.status)&&colors.has(m.turn)&&(m.winner===null||colors.has(m.winner))&&
      Array.isArray(m.moves)&&m.moves.length<=2000&&m.moves.every(s=>validMove(s,variant))&&Array.isArray(m.legalMoves)&&
-     m.legalMoves.length<=512&&m.legalMoves.every(s=>validPrimary(s,variant))&&typeof m.online?.white==="boolean"&&typeof m.online?.black==="boolean"){
+     m.legalMoves.length<=(format.extendedHandId(variant)?768:512)&&m.legalMoves.every(s=>validPrimary(s,variant))&&typeof m.online?.white==="boolean"&&typeof m.online?.black==="boolean"){
     const state=decodePosition(m.fen,variant,m.status);if(!state||state.turn!==m.turn)return;
     const cfg=descriptors[variant];
-    const pockets=cfg.reserves?readPockets(m.pockets,state.pockets):null;
+    const pockets=cfg.reserves?readPockets(m.pockets,state.pockets,variant):null;
     if(cfg.reserves&&!pockets)return;
     const checksRemaining=cfg.checks?readChecks(m.checksRemaining,state.counters,cfg.kings==="fivecheck"?5:3):null;
     if(cfg.checks&&!checksRemaining)return;
@@ -211,14 +213,14 @@
   create(color,variant="standard"){
    if(!["white","black","random"].includes(color))throw Error("Ungültige Farbe.");
    if(!validVariant(variant))throw Error("Unbekannte Schachvariante.");
-   send({type:"create",variant,color,...(format.rectangularId(variant)?{boardFormat:format.capability}:{}),...(format.extendedId(variant)?{extendedBoardFormat:format.extendedCapability}:{}),...(variant==='duck'?{duckFormat:duck.capability}:{})});
+   send({type:"create",variant,color,...(format.rectangularId(variant)?{boardFormat:format.capability}:{}),...(format.extendedId(variant)?{extendedBoardFormat:format.extendedCapability}:{}),...(format.extendedHandId(variant)?{extendedHandFormat:format.extendedHandCapability}:{}),...(variant==='duck'?{duckFormat:duck.capability}:{})});
   },
   join(code,variant){
    if(!validRoom(code))throw Error("Ungültiger Raumcode.");
    if(variant!==undefined&&!validVariant(variant))throw Error("Unbekannte Schachvariante.");
-   send({type:"join",room:code,boardFormat:format.capability,extendedBoardFormat:format.extendedCapability,...(duck?{duckFormat:duck.capability}:{}),...(variant===undefined?{}:{variant})});
+   send({type:"join",room:code,boardFormat:format.capability,extendedBoardFormat:format.extendedCapability,extendedHandFormat:format.extendedHandCapability,...(duck?{duckFormat:duck.capability}:{}),...(variant===undefined?{}:{variant})});
   },
-  resume(code,token){if(!validRoom(code)||!validToken(token))throw Error("Kein gültiger Wiedereinstieg.");send({type:"resume",room:code,token,boardFormat:format.capability,extendedBoardFormat:format.extendedCapability,...(duck?{duckFormat:duck.capability}:{})});},
+  resume(code,token){if(!validRoom(code)||!validToken(token))throw Error("Kein gültiger Wiedereinstieg.");send({type:"resume",room:code,token,boardFormat:format.capability,extendedBoardFormat:format.extendedCapability,extendedHandFormat:format.extendedHandCapability,...(duck?{duckFormat:duck.capability}:{})});},
   move(uci){if(!room||!validMove(uci,variant))throw Error("Ungültiger Zug.");send({type:"move",room,revision,uci});},
   cancel(){if(room)send({type:"cancel",room,revision});},
   resign(){if(room)send({type:"resign",room,revision});}

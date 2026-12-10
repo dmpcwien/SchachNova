@@ -30,8 +30,8 @@ assert.throws(()=>api.move("P@e4"),/Ungültiger Zug/);
 api.disconnect();assert.throws(()=>api.move("e2e4"),/Ungültiger Zug/);
 
 ws=connect();
-api.join(room);assert.deepEqual(ws.sent.at(-1),{type:"join",room,boardFormat:"rect-v1",extendedBoardFormat:"rect-v2"},"The invite, not an unrelated selector, identifies its variant");
-api.join(room,"chess960");assert.deepEqual(ws.sent.at(-1),{type:"join",room,variant:"chess960",boardFormat:"rect-v1",extendedBoardFormat:"rect-v2"});
+api.join(room);assert.deepEqual(ws.sent.at(-1),{type:"join",room,boardFormat:"rect-v1",extendedBoardFormat:"rect-v2",extendedHandFormat:"hand-v1"},"The invite, not an unrelated selector, identifies its variant");
+api.join(room,"chess960");assert.deepEqual(ws.sent.at(-1),{type:"join",room,variant:"chess960",boardFormat:"rect-v1",extendedBoardFormat:"rect-v2",extendedHandFormat:"hand-v1"});
 api.create("black","chess960");assert.deepEqual(ws.sent.at(-1),{type:"create",variant:"chess960",color:"black"});
 assert.throws(()=>api.create("white","__proto__"),/Unbekannte Schachvariante/);
 joined(ws,"chess960");
@@ -158,3 +158,25 @@ assert.equal(api.decodeFen("3k2/6/6/6/6/3K2 w K - 0 1","losalamos"),null);
 api.create("white","capablanca");
 assert.equal(ws.sent.at(-1).boardFormat,"rect-v1");
 console.log("PASS: strict geometry, two-digit FEN files, variant-specific symbols and promotions");
+
+ws=connect();
+const capaHand={...cap,id:"capahouse",label:"Capablanca-Crazyhouse",reserves:true};
+ws.emit({type:"catalog",version:1,variants:[standardDescriptor,cap,capaHand]});
+assert.equal(api.validVariant("capahouse"),true);
+api.create("white","capahouse");
+assert.equal(ws.sent.at(-1).extendedHandFormat,"hand-v1");
+joined(ws,"capahouse");
+const capaState={...state,variant:"capahouse",fen:"9k/10/10/4C~5/10/10/10/K9[Ac] w - - 0 1",
+ pockets:{white:{A:1},black:{C:1}},legalMoves:["A@j4"]};
+ws.emit(capaState);
+assert.equal(events.at(-1).board.length,80);
+assert.equal(events.at(-1).pockets.black.C,1);
+assert.deepEqual(Array.from(api.moveSquares("C@j4")),["C@","j4"]);
+assert.equal(api.validMove("C@j9","capahouse"),false);
+api.move("A@j4");assert.equal(ws.sent.at(-1).uci,"A@j4");
+const capSeen=events.length;
+ws.emit({...capaState,revision:10,pockets:{white:{K:1},black:{}}});
+ws.emit({...capaState,revision:11,fen:capaState.fen.replace("[Ac]","[Kc]")});
+assert.equal(events.length,capSeen,"Kings are never reusable in Capahouse");
+assert.equal(api.decodeFen(capaState.fen,"capablanca"),null,"Regular Capablanca does not allow pockets");
+console.log("PASS: expanded hand accepts variant-only compound figures and rejects royal drops");

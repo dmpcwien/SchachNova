@@ -252,12 +252,12 @@ test('stored variant is authoritative for each invitation, including old standar
   const rooms = await Promise.all(ONLINE_VARIANTS.map(async variant => {
     const white = await connect();
     const black = await connect();
-    white.send({ type: 'create', variant, color: 'white', boardFormat: 'rect-v1', extendedBoardFormat: 'rect-v2', duckFormat:'duck-v1', fen: 'not accepted from clients' });
+    white.send({ type: 'create', variant, color: 'white', boardFormat: 'rect-v1', extendedBoardFormat: 'rect-v2', extendedHandFormat:'hand-v1', duckFormat:'duck-v1', fen: 'not accepted from clients' });
     const joined = await white.get('joined');
     assert.equal(joined.variant, variant);
     black.send({ type: 'join', room: joined.room, variant: variant === 'standard' ? 'atomic' : 'standard' });
     assert.equal((await black.get('rejected')).code, 'variant_mismatch');
-    black.send({ type: 'join', room: joined.room, boardFormat: 'rect-v1', extendedBoardFormat: 'rect-v2', duckFormat:'duck-v1' });
+    black.send({ type: 'join', room: joined.room, boardFormat: 'rect-v1', extendedBoardFormat: 'rect-v2', extendedHandFormat:'hand-v1', duckFormat:'duck-v1' });
     const joinedB = await black.get('joined');
     assert.equal(joinedB.variant, variant);
     const [whiteState, blackState] = await Promise.all([
@@ -481,4 +481,38 @@ test('extended Janus/Grand board capability gates create, join and resume withou
   }
   old.send({type:'create',color:'white',variant:'capablanca',boardFormat:'rect-v1'});
   assert.equal((await old.get('joined')).variant,'capablanca');
+});
+
+test('Capahouse requires the expanded hand capability and carries reserve state across reconnect', async t => {
+  const {connect}=await fixture(t);
+  const old=await connect(), white=await connect(), black=await connect();
+  const oldCaps={boardFormat:'rect-v1',extendedBoardFormat:'rect-v2'};
+  const caps={...oldCaps,extendedHandFormat:'hand-v1'};
+  old.send({type:'create',color:'white',variant:'capahouse',...oldCaps});
+  assert.equal((await old.get('rejected')).code,'client_update_required');
+  white.send({type:'create',color:'white',variant:'capahouse',...caps});
+  const {room,token}=await white.get('joined');
+  old.send({type:'join',room,...oldCaps});
+  assert.equal((await old.get('rejected')).code,'client_update_required');
+  black.send({type:'join',room,...caps});
+  assert.equal((await black.get('joined')).role,'black');
+  await white.get('state',s=>s.status==='playing');
+  const line=['c1b3','c8b6','b3a5','h7h6','a5b6','h6h5'];
+  for(const [revision,uci] of line.entries()){
+    (revision%2===0?white:black).send({type:'move',room,revision,uci});
+    await white.get('state',s=>s.revision===revision+1);
+  }
+  await white.close();
+  old.send({type:'resume',room,token,...oldCaps});
+  assert.equal((await old.get('rejected')).code,'client_update_required');
+  const resumed=await connect();
+  resumed.send({type:'resume',room,token,...caps});
+  await resumed.get('joined');
+  const before=await resumed.get('state',s=>s.revision===6);
+  assert.deepEqual(before.pockets,{white:{A:1},black:{}});
+  assert.ok(before.legalMoves.includes('A@f3'));
+  resumed.send({type:'move',room,revision:6,uci:'A@f3'});
+  const dropped=await black.get('state',s=>s.revision===7);
+  assert.equal(dropped.moves.at(-1),'A@f3');
+  assert.deepEqual(dropped.pockets,{white:{},black:{}});
 });

@@ -87,6 +87,11 @@
       "Rochade", "Der König zieht bei der Rochade drei Felder in Richtung des beteiligten Turms. Der Turm landet direkt neben dem König auf der anderen Seite. Der Weg muss frei und der Königsweg sicher sein.",
       "Bauern", "Bauern ziehen und schlagen wie im klassischen Schach. Auf der letzten Reihe können sie sich auch in Erzbischof oder Kanzler umwandeln."
     ],
+    capahouse: [
+      "Schachmatt auf 10 × 8", "Der Erzbischof zieht wie Läufer oder Springer, der Kanzler wie Turm oder Springer. Beide können bei der Bauernumwandlung gewählt werden.",
+      "Eigener Vorrat", "Geschlagene Figuren wechseln die Farbe und kommen in deinen Vorrat. Geschlagene Umwandlungsfiguren kehren als Bauern zurück. Statt zu ziehen darfst du eine Vorratsfigur auf ein freies Feld setzen.",
+      "Einsetzfelder und Rochade", "Bauern dürfen nur auf die Reihen 2 bis 7. Ein Einsetzen darf ein Schach abwehren, aber deinen König nicht im Schach lassen. Für die Rochade gelten die Capablanca-Regeln."
+    ],
     janus: [
       "Schachmatt auf 10 × 8", "Jede Seite hat zwei Janus-Figuren. Eine Janus-Figur zieht und schlägt wie ein Läufer oder Springer, je nachdem, welcher Zug passt.",
       "Rochade", "Der König startet auf der e-Linie. Bei der Rochade zur a-Seite landen König und Turm auf b und c, zur j-Seite auf i und h. Wie im Schach müssen König und Turm noch unbewegt, der Weg frei und der Königsweg sicher sein.",

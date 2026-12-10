@@ -149,6 +149,9 @@ export function makeServer({
     expireRooms();
     function canUse(variant) {
       if (variant === 'duck') return msg.duckFormat === duck.capability;
+      if (format.extendedHandId(variant)) {
+        return msg.boardFormat === format.capability && msg.extendedHandFormat === format.extendedHandCapability;
+      }
       if (format.extendedId(variant)) return msg.extendedBoardFormat === format.extendedCapability;
       return !format.rectangularId(variant) || msg.boardFormat === format.capability;
     }

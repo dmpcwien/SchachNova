@@ -13,7 +13,7 @@
   // Local rule coverage is broader than product support for a game mode.
   const onlineReady = new Set([
     "standard", "chess960", "kingofthehill", "threecheck", "atomic", "crazyhouse",
-    "horde", "racingkings", "hoppelpoppel", "torpedo", "berolina", "nocastling", "antichess", "fivecheck", "losalamos", "capablanca", "janus", "grand"
+    "horde", "racingkings", "hoppelpoppel", "torpedo", "berolina", "nocastling", "antichess", "fivecheck", "losalamos", "capablanca", "janus", "grand", "capahouse"
   ]);
   const installedBot = new Set(["standard", "kingofthehill", "threecheck", "fivecheck", "antichess", "atomic", "torpedo"]);
   const variant = (engine, label, width = 8, height = width, options = {}) => ({
@@ -80,7 +80,7 @@
   )));
   const ONLINE_VARIANT_REGISTRY = Object.freeze(Object.assign(Object.create(null), Object.fromEntries(
     Object.entries(registry).filter(([, descriptor]) => descriptor.online).map(([id, descriptor]) => [id, Object.freeze({
-      ...descriptor, symbols: id === "capablanca" || id === "grand" ? "PNBRQKAC" : id === "janus" ? "PNBRQKJ" : id === "losalamos" ? "PNRQK" : "PNBRQK", kings: id === "horde" ? "black-only" : id === "atomic" ? "atomic" :
+      ...descriptor, symbols: id === "capablanca" || id === "capahouse" || id === "grand" ? "PNBRQKAC" : id === "janus" ? "PNBRQKJ" : id === "losalamos" ? "PNRQK" : "PNBRQK", kings: id === "horde" ? "black-only" : id === "atomic" ? "atomic" :
         id === "antichess" ? "nonroyal" : id === "fivecheck" ? "fivecheck" : "both",
       checks: id === "threecheck" || id === "fivecheck"
     })])

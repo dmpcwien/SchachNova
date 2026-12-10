@@ -31,7 +31,7 @@
  let duckDraft=null,duckPending=null;
  let lastTrigger=null,drag=null,suppressTap=0,awaiting=null;
  const variantSelect=$("onlineVariant"),pocketsBySide={white:$("onlinePocketsWhite"),black:$("onlinePocketsBlack")};
- const preference="schachnova.online.variant.v1",pocketPieces="PNBRQ";
+ const preference="schachnova.online.variant.v1",pocketPieces="PNBRQAC";
  const ruleCard=window.SchachNovaOnlineRulesCard;
  const lobbyCard=ruleCard?.mount($("onlineRulesLobby"));
  const matchCard=ruleCard?.mount($("onlineRulesMatch"),{collapsible:true});

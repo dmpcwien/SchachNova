@@ -41,7 +41,7 @@ export const ONLINE_VARIANTS = Object.freeze(['standard', ...Object.keys(FAIRY),
 const choices = new Set(ONLINE_VARIANTS);
 export const supportsVariant = value => choices.has(value);
 export const validUci = (value, id) => id === 'duck' ? Boolean(duck.parseTurn(value)) : supportsVariant(id) && format.validMove(value, {
-  ...format.geometry(id), id, kings: id === 'antichess' ? 'nonroyal' : 'both', reserves: id === 'crazyhouse',
+  ...format.geometry(id), id, kings: id === 'antichess' ? 'nonroyal' : 'both', reserves: Boolean(format.handPieces(id)),
 });
 export const colorName = value => value === 'w' || value === true ? 'white' : 'black';
 
@@ -119,8 +119,13 @@ const draw = reason => ({ status: 'draw', winner: null, reason });
 const toUci = move => move.from + move.to + (move.promotion ?? '');
 const placementOf = fen => fen.split(' ', 1)[0].split('[', 1)[0];
 
-function reserveFromFen(fen) {
-  const letters = /\[([PNBRQpnbrq]*)\]/.exec(fen)?.[1] || '';
+function reserveFromFen(fen, id) {
+  // After WASM validation, still check that the hand fits this wire format.
+  const allowed = format.handPieces(id);
+  const letters = /\[([A-Za-z]*)\]/.exec(fen)?.[1];
+  if (letters === undefined || [...letters].some(c => !allowed.includes(c.toUpperCase()))) {
+    throw Error('Unexpected online variant reserves');
+  }
   const result = { white: {}, black: {} };
   for (const char of letters) {
     const type = char.toUpperCase();
@@ -182,7 +187,7 @@ class VariantGame {
   turn() { return this.currentTurn; }
   fen() { return this.currentFen; }
   meta() {
-    if (this.variant === 'crazyhouse') return { pockets: reserveFromFen(this.currentFen) };
+    if (format.handPieces(this.variant)) return { pockets: reserveFromFen(this.currentFen, this.variant) };
     if (this.variant === 'threecheck' || this.variant === 'fivecheck') {
       return { checksRemaining: checkCountsFromFen(this.currentFen, this.variant === 'fivecheck' ? 5 : 3) };
     }

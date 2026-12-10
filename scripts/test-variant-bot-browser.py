@@ -99,16 +99,16 @@ try:
   mobile.locator("#variantOpponent").select_option("bot")
   mobile.locator("#launchGame").evaluate("(el)=>el.click()")
   mobile.wait_for_function("()=>JSON.parse(localStorage.getItem('schachnova-adv-game-v1:horde:bot')).moves.length===2")
-  for variant in ["euroshogi","janus","grand"]:
+  for variant in ["euroshogi","janus","grand","capahouse"]:
    launch(pc,variant,False)
    play(pc,initial_action(pc,variant))
    pc.wait_for_function("(key)=>JSON.parse(localStorage.getItem('schachnova-adv-game-v1:'+key+':bot')||'{}').moves?.length===2",arg=variant)
    expect(pc.locator("#nvStatus")).to_contain_text("Du bist am Zug (Weiß).")
-   if variant in ("janus","grand"):
-    expect(pc.locator("#nvBoard button")).to_have_count(80 if variant=="janus" else 100)
+   if variant in ("janus","grand","capahouse"):
+    expect(pc.locator("#nvBoard button")).to_have_count(100 if variant=="grand" else 80)
    back(pc)
   assert counts["grand"]==100 and counts["xiangqi"]==90 and counts["shogi"]==81
   tested_pc="actual /play/bot" if args.pc_url else "/play/bot mount fixture with strict CSP"
-  print(f"PASS: Android 360px lobby, {len(ids)} variant bot replies, 100/90/81-cell boards, cancellation + resume; PC Euro-Shogi, Janus and Grand bots via {tested_pc}.")
+  print(f"PASS: Android 360px lobby, {len(ids)} variant bot replies, 100/90/81-cell boards, cancellation + resume; PC Euro-Shogi, Janus, Grand and Capahouse bots via {tested_pc}.")
 finally:
  srv.shutdown()

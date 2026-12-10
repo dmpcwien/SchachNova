@@ -13,7 +13,7 @@
   if(picker.querySelector('option[value="'+id+'"]'))continue;
   const item=document.createElement("option");item.value=id;item.textContent=v.label+(v.bot?" (lokal oder gegen Bot)":" (lokal, "+v.players+" Personen)");picker.append(item);
  }
- const directOnline=new Set(["duck","janus","grand"]);
+ const directOnline=new Set(["duck","janus","grand","capahouse"]);
  const online=opponent.querySelector('option[value="online"]');
  const net=window.SchachNovaOnline;
  if(online){online.disabled=true;online.textContent="Online über Online-Lobby";}
