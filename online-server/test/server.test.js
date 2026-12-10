@@ -355,3 +355,32 @@ test('two competing guests cannot occupy the same variant seat; center win is au
   black.send({ type: 'move', room: a.room, revision: line.length, uci: 'b7b6' });
   assert.equal((await black.get('rejected')).code, 'not_playing');
 });
+
+test('server reports only authoritative room modes; legacy clients ignore extra event', async t => {
+  const { connect } = await fixture(t);
+  const a = await connect();
+  const catalog = await a.get('catalog');
+  assert.equal(catalog.version, 1);
+  assert.deepEqual(catalog.variants.map(item => item.id), ONLINE_VARIANTS);
+  assert.ok(catalog.variants.every(item => item.width === 8 && item.height === 8 &&
+    item.notation === 'uci' && item.symbols === 'PNBRQK'));
+  assert.equal(catalog.variants.find(item => item.id === 'crazyhouse').reserves, true);
+  a.send({type:'create',color:'white'});
+  assert.equal((await a.get('joined')).variant, 'standard');
+});
+
+test('Berolina matches retain their two-square en passant field through resume', async t => {
+  if (!ONLINE_VARIANTS.includes('berolina')) return t.skip('expanded shared registry not installed');
+  const { connect } = await fixture(t);
+  const { white, black, room, token } = await variantMatch(connect, 'berolina');
+  white.send({type:'move',room,revision:0,uci:'c2c4'});
+  assert.equal((await white.get('rejected')).code, 'illegal_move');
+  white.send({type:'move',room,revision:0,uci:'c2e4'});
+  const moved = await black.get('state', m => m.revision === 1);
+  assert.match(moved.fen, / b KQkq d3e4 /);
+  await white.close();
+  const resumed = await connect();
+  resumed.send({type:'resume',room,token});
+  assert.equal((await resumed.get('joined')).variant, 'berolina');
+  assert.equal((await resumed.get('state')).fen,moved.fen);
+});

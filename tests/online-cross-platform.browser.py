@@ -95,6 +95,29 @@ try:
   expect(phone.locator('#novaOnlineStatus')).to_contain_text('Du gewinnst')
   print('PASS: invite link app→desktop, Crazyhouse captures and full-screen reserve drop, same game after browser reload.')
 
+  if os.environ.get("CHESS_TEST_EXPANDED"):
+   phone.locator('#novaOnlineNew').click()
+   expect(phone.locator('#onlineVariant option[value="berolina"]')).to_have_count(1)
+   phone.locator('#onlineVariant').select_option('berolina')
+   phone.locator('#novaOnlineCreate').click()
+   expect(phone.locator('#novaOnlineStatus')).to_contain_text('Warte auf deinen Mitspieler')
+   other_code = phone.locator('#novaOnlineCode').input_value()
+   assert other_code != code
+   desktop.goto(base + '/play#' + other_code)
+   desktop.locator('#novaOnlineJoin').click()
+   expect(desktop.locator('#novaOnlineSide')).to_contain_text('Berolina')
+   play(phone,'c2','e4')
+   # This produces a two-square Berolina en passant field (d3e4).
+   expect(square(desktop,'e4')).to_have_attribute('data-piece','P')
+   desktop.reload()
+   desktop.locator('#novaOnlineResume').click()
+   expect(square(desktop,'e4')).to_have_attribute('data-piece','P')
+   desktop.locator('#novaOnlineResign').click()
+   desktop.locator('#novaOnlineConfirmResign').click()
+   expect(phone.locator('#novaOnlineStatus')).to_contain_text('Du gewinnst')
+   assert not errors, errors
+   print('PASS: shared expanded variant catalog, Berolina dual-coordinate en passant FEN, browser resume.')
+
 finally:
  static.shutdown()
  if server:

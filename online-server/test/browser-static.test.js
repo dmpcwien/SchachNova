@@ -32,3 +32,24 @@ test('desktop route serves its own and the shared app assets, without wider file
   assert.equal((await fetch(base + '/app/build.gradle.kts')).status, 404);
   assert.equal((await fetch(base + '/play', { method: 'POST' })).status, 404);
 });
+
+test('bot page uses an isolated CSP and an exact static allowlist', async t => {
+  const instance = createServer((req, res) => {
+    if (!serveBrowserAsset(req, res)) res.writeHead(404).end();
+  }).listen(0, '127.0.0.1');
+  await once(instance, 'listening');
+  t.after(() => instance.close());
+  const base = 'http://127.0.0.1:' + instance.address().port;
+  const page = await fetch(base + '/play/bot');
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get('content-security-policy'), /script-src 'self' 'wasm-unsafe-eval'/);
+  assert.match(page.headers.get('content-security-policy'), /connect-src 'self';/);
+  assert.doesNotMatch(page.headers.get('content-security-policy'), /'unsafe-inline'|'unsafe-eval'/);
+  const html = await page.text();
+  assert.match(html, /data-schachnova-bot="true"/);
+  assert.match(html, /id="variantSelect"/);
+  assert.doesNotMatch(html, /online-client\.js/);
+  assert.equal((await fetch(base + '/play/assets/advanced-variants-engine/ffish.js')).status, 404);
+  assert.equal((await fetch(base + '/play/assets/other.js')).status, 404);
+  assert.equal((await fetch(base + '/play/bot', { method:'POST' })).status, 404);
+});

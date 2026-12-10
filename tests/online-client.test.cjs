@@ -86,3 +86,28 @@ global.window.location={protocol:"https:",host:"chess.example:443"};
 api.connect();assert.equal(Socket.last.url,"wss://chess.example:443/game");
 global.window.document.documentElement.dataset.schachnovaBrowser="false";
 api.connect();assert.equal(Socket.last.url,"wss://schachnova-play-wien.onrender.com/game");
+
+const standardDescriptor={id:"standard",label:"Klassisch",width:8,height:8,notation:"uci",symbols:"PNBRQK",reserves:false,castling960:false,checks:false,kings:"both"};
+const newDescriptor={...standardDescriptor,id:"samplemode",label:"Geprüfte Testvariante",reserves:true};
+api.disconnect();ws=connect();
+ws.emit({type:"catalog",version:42,variants:[standardDescriptor,newDescriptor]});
+assert.equal(api.validVariant("samplemode"),false,"Unknown wire version must not activate new variants");
+ws.emit({type:"catalog",version:1,variants:[standardDescriptor,newDescriptor,
+ {...standardDescriptor,id:"badgeometry",width:10},
+ {...standardDescriptor,id:"__proto__"},
+ {...standardDescriptor,id:"badnotation",notation:"uci-compound"}
+]});
+assert.equal(api.validVariant("samplemode"),true);
+assert.equal(api.validVariant("badgeometry"),false);
+assert.equal(api.validVariant("badnotation"),false);
+assert.equal(api.variants.samplemode,"Geprüfte Testvariante");
+api.create("white","samplemode");
+assert.equal(ws.sent.at(-1).variant,"samplemode");
+joined(ws,"samplemode");
+ws.emit({...crazyhouse,variant:"samplemode"});
+assert.equal(events.at(-1).pockets.white.P,1);
+api.move("P@d4");
+assert.equal(ws.sent.at(-1).uci,"P@d4");
+ws.emit({type:"catalog",version:1,variants:[standardDescriptor]});
+assert.equal(api.validVariant("samplemode"),true,"Don't replace the active room descriptor");
+console.log("PASS: optional catalog compatibility, invalid formats, dynamic capability-specific parsing");

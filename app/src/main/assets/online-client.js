@@ -9,17 +9,56 @@
    return (location.protocol==="https:"?"wss://":"ws://")+location.host+"/game";
   return ENDPOINT;
  }
- const variants=Object.freeze({
+ const legacyLabels=Object.freeze({
   standard:"Klassisch",chess960:"Schach960",threecheck:"Drei-Schach",kingofthehill:"King of the Hill",
   atomic:"Atomschach",crazyhouse:"Crazyhouse",horde:"Horde",racingkings:"Racing Kings"
  });
+ const legacyDescriptors=Object.freeze(Object.fromEntries(Object.entries(legacyLabels).map(([id,label])=>
+  [id,{id,label,reserves:id==="crazyhouse",castling960:id==="chess960",checks:id==="threecheck",
+    kings:id==="horde"?"horde":id==="atomic"?"atomic":"both",ep:"square"}])));
+ let descriptors=legacyDescriptors, variants=legacyLabels, probing=null;
+ function applyCatalog(m){
+  if(m?.type!=="catalog"||m.version!==1||!Array.isArray(m.variants)||!m.variants.length||m.variants.length>96)return false;
+  const entries=m.variants.filter(v=>v&&typeof v.id==="string"&&/^[a-z][a-z0-9-]{0,29}$/.test(v.id)&&
+   typeof v.label==="string"&&v.label.trim()&&v.label.length<=56&&v.width===8&&v.height===8&&
+   v.symbols==="PNBRQK"&&v.notation==="uci"&&["both","horde","atomic"].includes(v.kings)&&
+   (v.ep===undefined||["square","berolina"].includes(v.ep))&&typeof v.reserves==="boolean"&&typeof v.castling960==="boolean"&&typeof v.checks==="boolean");
+  if(!entries.some(v=>v.id==="standard")||new Set(entries.map(v=>v.id)).size!==entries.length)return false;
+  descriptors=Object.freeze(Object.fromEntries(entries.map(v=>[v.id,Object.freeze({
+   id:v.id,label:v.label,reserves:v.reserves,castling960:v.castling960,checks:v.checks,kings:v.kings,ep:v.ep||"square",
+  })])));
+  variants=Object.freeze(Object.fromEntries(entries.map(v=>[v.id,v.label])));
+  emit("catalog");
+  return true;
+ }
+ function closeProbe(){
+  const old=probing;probing=null;
+  if(!old)return;
+  clearTimeout(old.timeout);
+  old.ws.onmessage=old.ws.onerror=old.ws.onclose=null;
+  try{old.ws.close();}catch{}
+ }
+ function discover(){
+  if(probing||connection)return;
+  try{
+   const ws=new WebSocket(socketEndpoint());
+   const probe={ws,timeout:setTimeout(()=>{if(probing===probe)closeProbe();},12000)};
+   probing=probe;
+   ws.onclose=ws.onerror=()=>{if(probing===probe)closeProbe();};
+   ws.onmessage=e=>{
+    if(probing!==probe||typeof e.data!=="string"||e.data.length>32768)return;
+    let m;try{m=JSON.parse(e.data);}catch{return;}
+    if(applyCatalog(m))closeProbe();
+   };
+  }catch{}
+ }
  const names=new Set(["waiting","playing","checkmate","variant_win","draw","resigned","cancelled"]);
  const colors=new Set(["white","black"]),pocketPieces="PNBRQ";
  const validRoom=s=>typeof s==="string"&&/^[A-Z0-9_-]{6,40}$/.test(s);
  const validToken=s=>typeof s==="string"&&/^[a-zA-Z0-9_-]{24,128}$/.test(s);
  const validVariant=s=>typeof s==="string"&&Object.hasOwn(variants,s);
  const validMove=(s,variant)=>typeof s==="string"&&(/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(s)||
-  (variant==="crazyhouse"&&/^[PNBRQ]@[a-h][1-8]$/.test(s)));
+  (descriptors[variant]?.reserves&&/^[PNBRQ]@[a-h][1-8]$/.test(s)));
  function moveSquares(move){
   return move?.[1]==="@"?[move.slice(0,2),move.slice(2,4)]:[move?.slice(0,2),move?.slice(2,4)];
  }
@@ -39,13 +78,14 @@
  const rev=x=>Number.isSafeInteger(x)&&x>=0;
  function decodePosition(fen,variant,status){
   if(typeof fen!=="string"||fen.length>240)return null;
+  const cfg=Object.hasOwn(descriptors,variant)?descriptors[variant]:null;if(!cfg)return null;
   const [board,turn,castle,ep,...tail]=fen.split(" ");
-  if(!/^[wb]$/.test(turn)||!(variant==="chess960"?/^(?:-|[A-Ha-hKQkq]{1,4})$/:/^(?:-|K?Q?k?q?)$/).test(castle)||!/^(-|[a-h][36])$/.test(ep))return null;
-  const counters=variant==="threecheck"&&tail.length===3&&
+  if(!/^[wb]$/.test(turn)||!(cfg.castling960?/^(?:-|[A-Ha-hKQkq]{1,4})$/:/^(?:-|K?Q?k?q?)$/).test(castle)||!(cfg.ep==="berolina"?/^(?:-|[a-h][1-8](?:[a-h][1-8])?)$/:/^(?:-|[a-h][1-8])$/).test(ep))return null;
+  const counters=cfg.checks&&tail.length===3&&
    (/^[0-3]\+[0-3]$/.test(tail[0])?tail.shift():/^\+[0-3]\+[0-3]$/.test(tail.at(-1))?tail.pop():null);
   if(tail.length!==2||!tail.every(x=>/^\d+$/.test(x)))return null;
   const fields=/^([A-Za-z0-9/~]+)(?:\[([PNBRQpnbrq]{0,64})\])?$/.exec(board);
-  if(!fields||(variant!=="crazyhouse"&&(fields[2]!==undefined||fields[1].includes("~"))))return null;
+  if(!fields||(!cfg.reserves&&(fields[2]!==undefined||fields[1].includes("~"))))return null;
   const ranks=fields[1].split("/");if(ranks.length!==8)return null;
   const out=[];
   for(const rank of ranks){
@@ -56,8 +96,8 @@
    out.push(...expanded);
   }
   const whiteKings=out.filter(x=>x==="K").length,blackKings=out.filter(x=>x==="k").length;
-  const kingsValid=variant==="horde"?whiteKings===0&&blackKings===1:
-   variant==="atomic"&&!["waiting","playing"].includes(status)?
+  const kingsValid=cfg.kings==="horde"?whiteKings===0&&blackKings===1:
+   cfg.kings==="atomic"&&!["waiting","playing"].includes(status)?
     whiteKings<=1&&blackKings<=1&&whiteKings+blackKings>=1:whiteKings===1&&blackKings===1;
   if(!kingsValid)return null;
   const pockets={white:{},black:{}};
@@ -99,12 +139,14 @@
  function connect(){
   disconnect();
   const ws=new WebSocket(socketEndpoint());connection=ws;
+  let receivedCatalog=false;
   ws.onopen=()=>{if(connection===ws){connected=true;emit("connected");}};
   ws.onclose=()=>{if(connection===ws){connected=false;emit("disconnected");}};
   ws.onerror=()=>{if(connection===ws)emit("error",{message:"Spielserver momentan nicht erreichbar."});};
   ws.onmessage=e=>{
    if(connection!==ws||typeof e.data!=="string"||e.data.length>32768)return;
    let m;try{m=JSON.parse(e.data);}catch{return;}
+   if(m?.type==="catalog"&&!receivedCatalog&&!room){receivedCatalog=applyCatalog(m);return;}
    if(m?.type==="joined"&&validRoom(m.room)&&colors.has(m.role)&&validVariant(m.variant)&&rev(m.revision)&&validToken(m.token)){
     room=m.room;role=m.role;variant=m.variant;revision=m.revision;emit("joined",{room,role,variant,revision,token:m.token});
    }else if(m?.type==="state"&&room&&m.room===room&&m.variant===variant&&rev(m.revision)&&m.revision>=revision&&
@@ -112,10 +154,11 @@
      Array.isArray(m.moves)&&m.moves.length<=2000&&m.moves.every(s=>validMove(s,variant))&&Array.isArray(m.legalMoves)&&
      m.legalMoves.length<=512&&m.legalMoves.every(s=>validMove(s,variant))&&typeof m.online?.white==="boolean"&&typeof m.online?.black==="boolean"){
     const state=decodePosition(m.fen,variant,m.status);if(!state||state.turn!==m.turn)return;
-    const pockets=variant==="crazyhouse"?readPockets(m.pockets,state.pockets):null;
-    if(variant==="crazyhouse"&&!pockets)return;
-    const checksRemaining=variant==="threecheck"?readChecks(m.checksRemaining,state.counters):null;
-    if(variant==="threecheck"&&!checksRemaining)return;
+    const cfg=descriptors[variant];
+    const pockets=cfg.reserves?readPockets(m.pockets,state.pockets):null;
+    if(cfg.reserves&&!pockets)return;
+    const checksRemaining=cfg.checks?readChecks(m.checksRemaining,state.counters):null;
+    if(cfg.checks&&!checksRemaining)return;
     revision=m.revision;
     emit("state",{room,role,variant,revision,board:state.board,moves:m.moves,status:m.status,turn:m.turn,winner:m.winner,
       reason:String(m.reason||"").slice(0,100),online:m.online,checksRemaining,pockets,
@@ -124,11 +167,14 @@
   };
  }
  function disconnect(){
+  closeProbe();
   const old=connection;connection=null;connected=false;room=null;role=null;variant=null;revision=0;
   if(old){old.onopen=old.onclose=old.onmessage=old.onerror=null;try{old.close();}catch{}}
  }
  const api={
-  connect,disconnect,decodeFen,validRoom,validToken,validMove,validVariant,variants,moveSquares,inviteUrl,inviteRoom,
+  connect,disconnect,discover,decodeFen,validRoom,validToken,validMove,validVariant,moveSquares,inviteUrl,inviteRoom,
+  get variants(){return variants;},
+  variantInfo(id){return validVariant(id)?descriptors[id]:null;},
   get state(){return {room,role,variant,revision,connected};},
   subscribe(fn){listeners.add(fn);return ()=>listeners.delete(fn);},
   create(color,variant="standard"){

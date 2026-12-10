@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="de" data-schachnova-bot="true" data-schachnova-ffish-root="/play/assets/advanced-variants-engine/">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#091522">
+  <title>SchachNova | Gegen den Bot</title>
+  <link rel="stylesheet" href="/play/browser.css">
+  <link rel="stylesheet" href="/play/assets/advanced-variants.css">
+  <script defer src="/play/assets/variant-catalog.js"></script>
+  <script defer src="/play/assets/fairy-rules.js"></script>
+  <script defer src="/play/assets/variant-bot.js"></script>
+  <script defer src="/play/assets/advanced-variants.js"></script>
+  <script defer src="/play/bot-shell.js"></script>
+</head>
+<body>
+  <header class="brand">
+    <span class="brand-mark" aria-hidden="true">♞</span>
+    <div><p class="brand-name">Schach<span>Nova</span></p><p class="brand-sub">Bot-Spiel</p></div>
+  </header>
+  <main id="homeScreen" class="browser-home">
+    <h1>Schach gegen den Bot</h1>
+    <p>Du brauchst kein Konto. Diese Partie ist nicht mit einem Online-Raum verbunden.</p>
+    <label for="variantSelect">Variante</label>
+    <select id="variantSelect"><option value="">Wird geladen …</option></select>
+    <button id="launchGame" class="primary" type="button" disabled>Gegen Bot spielen</button>
+    <p id="homeNotice" role="status">Bot-Spiel wird vorbereitet …</p>
+    <p><a href="/play">Zurück zum Online-Spiel</a></p>
+  </main>
+  <noscript>Diese Schachpartie benötigt JavaScript.</noscript>
+</body>
+</html>

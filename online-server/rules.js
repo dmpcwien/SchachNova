@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { compileFunction } from 'node:vm';
 import { Chess } from 'chess.js';
 
-const FAIRY = Object.freeze({
+const LEGACY_FAIRY = Object.freeze({
   chess960: 'chess',
   threecheck: '3check',
   kingofthehill: 'kingofthehill',
@@ -15,6 +15,26 @@ const FAIRY = Object.freeze({
   racingkings: 'racingkings',
 });
 
+const localRequire = createRequire(import.meta.url);
+const sharedPath = '../app/src/main/assets/fairy-rules.js';
+const shared = (() => {
+  let file;
+  try { file = localRequire.resolve(sharedPath); }
+  catch (error) {
+    if (error.code === 'MODULE_NOT_FOUND') return null;
+    throw error;
+  }
+  return localRequire(file);
+})();
+
+export const ONLINE_VARIANT_REGISTRY = shared?.ONLINE_VARIANT_REGISTRY ?? {};
+const FAIRY = Object.freeze({
+  ...LEGACY_FAIRY,
+  ...Object.fromEntries(Object.entries(ONLINE_VARIANT_REGISTRY)
+    .filter(([id, cfg]) => id !== 'standard' && cfg.online === true && cfg.width === 8 &&
+      cfg.height === 8 && cfg.symbols === 'PNBRQK' && cfg.notation === 'uci')
+    .map(([id, cfg]) => [id, cfg.engine])),
+});
 export const ONLINE_VARIANTS = Object.freeze(['standard', ...Object.keys(FAIRY)]);
 const choices = new Set(ONLINE_VARIANTS);
 export const supportsVariant = value => choices.has(value);

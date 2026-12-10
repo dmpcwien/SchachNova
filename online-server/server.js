@@ -2,7 +2,11 @@ import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
 import { serveBrowserAsset } from './browser-static.js';
 import { pathToFileURL } from 'node:url';
-import { createGame, supportsVariant, validUci } from './rules.js';
+import * as rules from './rules.js';
+import { roomCatalog } from './variant-catalog.js';
+const { createGame, supportsVariant, validUci } = rules;
+const catalog = roomCatalog(rules.ONLINE_VARIANTS, rules.ONLINE_VARIANT_REGISTRY);
+const listedVariants = new Set(catalog.variants.map(item => item.id));
 import { WebSocket, WebSocketServer } from 'ws';
 
 const SIDES = ['white', 'black'];
@@ -134,7 +138,7 @@ export function makeServer({
     expireRooms();
     if (msg.type === 'create') {
       const variant = msg.variant === undefined ? 'standard' : msg.variant;
-      if (!supportsVariant(variant)) {
+      if (!supportsVariant(variant) || !listedVariants.has(variant)) {
         return reject(ws, 'variant_unsupported', 'Diese Variante ist online nicht verfügbar.');
       }
       if (!['white', 'black', 'random'].includes(msg.color)) {
@@ -223,6 +227,7 @@ export function makeServer({
 
   wss.on('connection', ws => {
     ws.alive = true;
+    send(ws, catalog);
     ws.room = null;
     ws.side = null;
     let rateAt = now();

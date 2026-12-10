@@ -2,6 +2,17 @@ import { readFile } from 'node:fs/promises';
 
 const own = new URL('./web/', import.meta.url);
 const shared = new URL('../app/src/main/assets/', import.meta.url);
+const botAssets = new Map([
+  ['/play/bot', [own, 'bot.html', 'text/html; charset=utf-8']],
+  ['/play/bot/', [own, 'bot.html', 'text/html; charset=utf-8']],
+  ['/play/bot-shell.js', [own, 'bot-shell.js', 'text/javascript; charset=utf-8']],
+  ...['variant-catalog', 'fairy-rules', 'variant-bot', 'advanced-variants'].map(name =>
+    ['/play/assets/' + name + '.js', [shared, name + '.js', 'text/javascript; charset=utf-8']]),
+  ['/play/assets/advanced-variants.css', [shared, 'advanced-variants.css', 'text/css; charset=utf-8']],
+  ...[['ffish-browser.js', 'text/javascript; charset=utf-8'], ['ffish.wasm', 'application/wasm'],
+      ['SOURCE.txt', 'text/plain; charset=utf-8'], ['COPYING', 'text/plain; charset=utf-8']].map(([file, type]) =>
+    ['/play/assets/advanced-variants-engine/' + file, [shared, 'advanced-variants-engine/' + file, type]]),
+]);
 const assets = new Map([
   ['/play', [own, 'index.html', 'text/html; charset=utf-8']],
   ['/play/', [own, 'index.html', 'text/html; charset=utf-8']],
@@ -20,12 +31,15 @@ const policy = [
   "connect-src 'self' wss://schachnova-play-wien.onrender.com",
   "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'",
 ].join('; ');
+const botPolicy = policy.replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'")
+  .replace("connect-src 'self' wss://schachnova-play-wien.onrender.com", "connect-src 'self'");
 const cache = new Map();
 
 /** Serve only known public files, independent of the working directory. */
 export function serveBrowserAsset(req, res) {
   const key = req.url?.split('?', 1)[0];
-  const entry = assets.get(key);
+  const bot = botAssets.has(key);
+  const entry = botAssets.get(key) || assets.get(key);
   if (!entry || !['GET', 'HEAD'].includes(req.method)) return false;
   const [base, file, type] = entry;
   const url = new URL(file, base).href;
@@ -40,7 +54,7 @@ export function serveBrowserAsset(req, res) {
       'Content-Type': type,
       'Content-Length': data.length,
       'Cache-Control': 'no-cache',
-      'Content-Security-Policy': policy,
+      'Content-Security-Policy': bot ? botPolicy : policy,
       'Referrer-Policy': 'no-referrer',
       'X-Content-Type-Options': 'nosniff',
       'Cross-Origin-Resource-Policy': 'same-origin',

@@ -18,11 +18,20 @@
  let lastTrigger=null,drag=null,suppressTap=0,awaiting=null;
  const variantSelect=$("onlineVariant"),pocketsBySide={white:$("onlinePocketsWhite"),black:$("onlinePocketsBlack")};
  const preference="schachnova.online.variant.v1",pocketPieces="PNBRQ";
- if(variantSelect){
+ function updateVariants(){
+  if(!variantSelect)return;
+  const selectedVariant=variantSelect.value;
   variantSelect.replaceChildren(...Object.entries(net.variants).map(([id,label])=>{
    const option=document.createElement("option");option.value=id;option.textContent=label;return option;
   }));
-  try{const prior=localStorage.getItem(preference);if(net.validVariant(prior))variantSelect.value=prior;}catch{}
+  try{
+   const prior=localStorage.getItem(preference);
+   if(net.validVariant(prior))variantSelect.value=prior;
+   else if(net.validVariant(selectedVariant))variantSelect.value=selectedVariant;
+  }catch{}
+ }
+ updateVariants();
+ if(variantSelect){
   variantSelect.addEventListener("change",()=>{try{localStorage.setItem(preference,variantSelect.value);}catch{}});
  }
  const pocketViews=Object.fromEntries(Object.entries(pocketsBySide).map(([side,pocket])=>{
@@ -41,7 +50,7 @@
   return [side,{pocket,items,heading}];
  }));
  function renderPockets(s,legal){
-  const visible=s.variant==="crazyhouse";
+  const visible=net.variantInfo(s.variant)?.reserves;
   for(const [side,view] of Object.entries(pocketViews)){
    if(!view)continue;
    const {pocket,items}=view;
@@ -65,7 +74,7 @@
   }
  }
  function choosePocket(side,piece){
-  if(busy||!snapshot||!net.state.connected||snapshot.role!==side||snapshot.variant!=="crazyhouse")return;
+  if(busy||!snapshot||!net.state.connected||snapshot.role!==side||!net.variantInfo(snapshot.variant)?.reserves)return;
   const source=piece+"@";
   if(!snapshot.legalMoves.some(move=>move.startsWith(source)))return;
   selected=selected===source?null:source;render();
@@ -128,7 +137,7 @@
   snapshot=null;seen=false;selected=null;request=null;
   pending(false);mode(false);
   $("novaOnlineResume").hidden=!saved();
-  prefillFromHash();
+  prefillFromHash();net.discover();
   status($("novaOnlineJoinCode").value?"Einladung bereit. Tritt mit dem Code bei.":"Wähle eine Variante oder tritt mit einem Einladungscode oder Browser-Link bei.");
   $("novaOnlineBack").focus();
  }
@@ -152,7 +161,7 @@
     (last.includes(square)?" lastmove":"")+
     (selected===square?" selected":"")+(choices.has(square)?" target":"");
    if(b.className!==cls)b.className=cls;
-   const castlingTarget=choices.has(square)&&s.variant==="chess960"&&selected&&
+   const castlingTarget=choices.has(square)&&net.variantInfo(s.variant)?.castling960&&selected&&
     f.toLowerCase()==="r"&&s.board[files.indexOf(selected[0])+(8-Number(selected[1]))*8]?.toLowerCase()==="k";
    const dropTarget=choices.has(square)&&selected?.endsWith("@");
    const label=square+(colored?", "+pieceNames[f.toLowerCase()]+(team==="w"?" Weiß":" Schwarz"):", leer")+
@@ -174,7 +183,7 @@
   $("novaOnlineReconnect").hidden=net.state.connected;
   $("novaOnlineNew").hidden=["waiting","playing"].includes(s.status);
   $("novaOnlineInvite").hidden=s.status!=="waiting";
-  const checks=s.variant==="threecheck"&&s.checksRemaining?
+  const checks=net.variantInfo(s.variant)?.checks&&s.checksRemaining?
    " · Schach bis zum Sieg: Weiß "+s.checksRemaining.white+", Schwarz "+s.checksRemaining.black:"";
   $("novaOnlineSide").textContent=net.variants[s.variant]+" · Du spielst "+color(s.role)+"."+checks;
   if($("onlineShare"))$("onlineShare").hidden=s.status!=="waiting";
@@ -227,11 +236,12 @@
  }
  function defaultLeave(){
   pending(false);request=null;selected=null;retry=0;clearTimeout(reconnect);net.disconnect();mode(false);
-  snapshot=null;seen=false;store(null);status("Erstelle eine neue Partie oder tritt mit Code bei.");
+  snapshot=null;seen=false;store(null);net.discover();status("Erstelle eine neue Partie oder tritt mit Code bei.");
  }
  net.subscribe(event=>{
   if(screen.hidden)return;
-  if(event.type==="connected"){
+  if(event.type==="catalog")updateVariants();
+  else if(event.type==="connected"){
    try{request?.();}catch(e){pending(false);status(e.message);}
   }else if(event.type==="joined"){
    store({room:event.room,token:event.token});$("novaOnlineCode").value=event.room;fillInvite(event.room);
