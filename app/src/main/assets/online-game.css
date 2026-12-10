@@ -46,3 +46,6 @@
   pointer-events:none;
 }
 #novaOnlineBoard .sq.duck-target::after { background:#ffc34d; border:1px solid #583300; }
+
+/* A submitted duck stays on the tapped square until the server confirms it. */
+#novaOnlineBoard .duck-pending{outline:2px dashed #52e0ca;outline-offset:-3px}

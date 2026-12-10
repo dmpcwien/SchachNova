@@ -2,6 +2,7 @@
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import os
+import re
 from pathlib import Path
 from threading import Thread
 from playwright.sync_api import sync_playwright, expect
@@ -74,7 +75,12 @@ with ThreadingHTTPServer(("127.0.0.1", 0), partial(Quiet, directory=ASSETS)) as 
             expect(status).to_have_text("Weiß · Ente auf ein freies Feld setzen")
             assert moves() == 1
             act("e5")
+            expect(board.locator('[data-square=e5] .duck-marker')).to_be_visible(timeout=700)
+            expect(page.locator("#duckPlacement")).to_have_text("Du hast die Ente auf e5 gesetzt.",timeout=700)
             expect(status).to_have_text("Weiß · Figur ziehen")
+            expect(page.locator("#duckPlacement")).to_contain_text("Dein Entenfeld: e5 · Bot:")
+            expect(cell("e5")).to_have_class(re.compile(r"\bduck-your-placement\b"))
+            assert board.locator(".duck-marker").evaluate("(e)=>e.closest('button').dataset.square") != "e5"
             assert moves() == 4  # complete human turn + complete bot turn
             assert moves("local") == 0
             expect(board.locator(".duck-marker")).to_have_count(1)
@@ -83,16 +89,16 @@ with ThreadingHTTPServer(("127.0.0.1", 0), partial(Quiet, directory=ASSETS)) as 
             expect(cell("e2")).to_have_attribute("aria-label", "e2, Weiß Bauer")
             expect(cell("e4")).to_have_attribute("aria-label", "e4")
             complete_and("duckUndo")
-            page.wait_for_timeout(450)
+            page.wait_for_timeout(1100)
             assert moves() == 0
             expect(status).to_have_text("Weiß · Figur ziehen")
             complete_and("duckRestart")
-            page.wait_for_timeout(450)
+            page.wait_for_timeout(1100)
             assert moves() == 0
 
             complete_and("close")
             expect(screen).to_be_hidden()
-            page.wait_for_timeout(450)
+            page.wait_for_timeout(1100)
             assert moves() == 2  # leaving cancels the queued bot; saved human turn remains
             open_duck("local")
             expect(page.locator("#duckTitle")).to_have_text("Entenschach")

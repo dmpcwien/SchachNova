@@ -35,7 +35,10 @@ html[data-schachnova-bot="true"] #duckScreen.duck-pc-full{
 }
 html[data-schachnova-bot="true"] #duckScreen.duck-pc-full .duck-top{justify-content:flex-end;width:100%}
 html[data-schachnova-bot="true"] #duckScreen.duck-pc-full .duck-top > :not(#duckFullscreen),
-html[data-schachnova-bot="true"] #duckScreen.duck-pc-full > :is(#duckStatus,.duck-controls,details){display:none}
+html[data-schachnova-bot="true"] #duckScreen.duck-pc-full > :is(#duckStatus,#duckPlacement,.duck-controls,details){display:none}
 html[data-schachnova-bot="true"] #duckScreen.duck-pc-full #duckBoard{width:min(100%,calc(100dvh - 68px));max-width:900px}
 
 .duck-config-no-controls{display:none!important}
+
+#duckScreen #duckPlacement{margin:6px 0 0;min-height:1.45em;color:#9be9dd;font-size:.88rem}
+#duckScreen .duck-your-placement{box-shadow:inset 0 0 0 2px #52e0ca}

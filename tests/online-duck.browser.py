@@ -38,9 +38,31 @@ try:
   def open_app():
    ctx=b.new_context(ignore_https_errors=bool(os.environ.get("CHESS_TEST_PROXY")),viewport={"width":360,"height":800},has_touch=True,is_mobile=True,reduced_motion="reduce")
    if not remote:ctx.add_init_script(f"""const WS=window.WebSocket;window.WebSocket=class extends WS{{constructor(url){{super(url.startsWith('wss://schachnova-')?'ws://127.0.0.1:{port}/game':url);}}}};""")
+   ctx.add_init_script("""(() => {
+    const send = WebSocket.prototype.send;
+    let held = null;
+    WebSocket.prototype.send = function(data) {
+     try {
+      const m = JSON.parse(data);
+      if (window.__holdDuckSend && m.type === 'move' && String(m.uci).includes(',')) {
+       held = [this, data]; return;
+      }
+     } catch {}
+     return send.call(this, data);
+    };
+    window.__releaseDuckSend = alternate => {
+     if (!held) return false;
+     const [ws, data] = held; held = null;
+     if (alternate) {
+      const bad = JSON.parse(data); bad.uci = bad.uci.split(',')[0] + ',' + alternate;
+      send.call(ws, JSON.stringify(bad));
+     } else send.call(ws,data);
+     return true;
+    };
+   })();""")
    p=ctx.new_page()
-   p.set_default_timeout(12000)
-   expect.set_options(timeout=12000)
+   p.set_default_timeout(53000 if remote else 12000)
+   expect.set_options(timeout=53000 if remote else 12000)
    p.goto(f"http://127.0.0.1:{static.server_port}/index.html",wait_until="domcontentloaded")
    go_online(p)
    return p
@@ -79,7 +101,15 @@ try:
   expect(phone.locator('#novaOnlineHeader')).to_be_hidden()
   expect(square(phone,'e2')).to_have_attribute('data-piece','P')
   tap(phone,'e2','e4')
-  square(phone,'d5').click()
+  phone.evaluate("window.__holdDuckSend = true")
+  square(phone,'d5').tap()
+  # Deliberately hold the real frame: the local marker must stay at the exact
+  # chosen cell even while the server hasn't received or accepted the turn.
+  expect(square(phone,'d5')).to_have_attribute('data-piece','*',timeout=2000)
+  expect(square(phone,'e4')).to_have_attribute('data-piece','P',timeout=2000)
+  expect(square(desktop,'e4')).to_have_attribute('data-piece','.')
+  assert phone.evaluate("window.__releaseDuckSend()")
+  phone.evaluate("window.__holdDuckSend = false")
   expect(square(desktop,'e4')).to_have_attribute('data-piece','P')
   expect(square(desktop,'d5')).to_have_attribute('data-piece','*')
   expect(desktop.locator('#novaOnlineStatus')).to_contain_text('Du bist am Zug')
@@ -96,6 +126,24 @@ try:
   square(desktop,'e3').click()
   expect(square(phone,'e3')).to_have_attribute('data-piece','*')
   expect(square(phone,'d6')).to_have_attribute('data-piece','p')
+  # Second placement starts with another duck already on the board:
+  # confirmation must not jump the marker back to e3.
+  expect(phone.locator('#novaOnlineStatus')).to_contain_text('Du bist am Zug')
+  tap(phone,'g1','f3')
+  phone.evaluate("window.__holdDuckSend = true")
+  square(phone,'h4').tap()
+  expect(square(phone,'h4')).to_have_attribute('data-piece','*',timeout=2000)
+  expect(square(phone,'e3')).to_have_attribute('data-piece','.',timeout=2000)
+  expect(square(desktop,'e3')).to_have_attribute('data-piece','*')
+  # A rejected frame must remove the preview and restore the old duck.
+  assert phone.evaluate("window.__releaseDuckSend('e3')")
+  expect(square(phone,'e3')).to_have_attribute('data-piece','*',timeout=6500)
+  expect(square(phone,'h4')).to_have_attribute('data-piece','.')
+  expect(square(phone,'g1')).to_have_attribute('data-piece','N')
+  phone.evaluate("window.__holdDuckSend = false")
+  tap(phone,'g1','f3')
+  square(phone,'h4').tap()
+  expect(square(desktop,'h4')).to_have_attribute('data-piece','*')
   assert not errors,errors
   print('PASS: real mobile-shaped and desktop browsers share one Duck room; fullscreen, partial turn, cancellation, placement and reconnect.')
 finally:

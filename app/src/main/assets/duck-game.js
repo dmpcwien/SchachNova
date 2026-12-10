@@ -13,6 +13,7 @@
  <h2 id="duckTitle">Entenschach</h2><button type="button" id="duckFullscreen" class="local-fullscreen-toggle">⛶ Vollbild</button></header>
  <p id="duckStatus" role="status" aria-live="polite"></p>
  <div id="duckBoard" class="board" role="group" aria-label="Entenschachbrett"></div>
+ <p id="duckPlacement" role="status" hidden></p>
  <div class="duck-controls"><button type="button" id="duckUndo">Zug zurück</button>
  <button type="button" id="duckFlip">Brett drehen</button><button type="button" id="duckRestart">Neue Partie</button></div>
  <details><summary>So geht Entenschach</summary>
@@ -36,7 +37,7 @@
  let timeline=[rules.initial()],actions=[],flipped=false,selected=-1,promotions=[],trigger=null;
  let drag=null,suppressTapUntil=0;
  let againstBot=false,botTimer=0,botGeneration=0,botError=false;
- const BOT_SIDE=-1;
+ const BOT_SIDE=-1,BOT_DISPLAY_MS=950;
  const botTurn=s=>againstBot&&!s.result&&s.turn===BOT_SIDE;
  const position=()=>timeline[timeline.length-1];
  function next(s,action){
@@ -62,6 +63,15 @@
  }
  function render(){
   const s=position(),phase=s.phase;
+  const previous=actions.at(-1),human=actions.at(-3);
+  const ownAfterReply=againstBot&&!s.result&&phase==="piece"&&s.turn===1&&previous?.type==="duck"&&
+    timeline.at(-2)?.turn===BOT_SIDE&&human?.type==="duck"&&timeline.at(-4)?.turn===1 ? human.to : -1;
+  const placing=botTurn(s)&&!botError&&previous?.type==="duck"&&timeline.at(-2)?.turn===1;
+  const placement=q("duckPlacement");
+  const hint=placing?"Du hast die Ente auf "+rules.square(s.duck)+" gesetzt.":
+    ownAfterReply>=0?"Dein Entenfeld: "+rules.square(ownAfterReply)+" · Bot: "+rules.square(s.duck):"";
+  placement.hidden=!againstBot;
+  if(placement.textContent!==hint)placement.textContent=hint;
   const targets=botTurn(s)?new Set():phase==="duck"?new Set(rules.placements(s)):new Set(selected===-1?[]:rules.moves(s,selected).map(m=>m.to));
   const order=flipped?[...rules.squares].reverse():rules.squares;
   const focused=board.contains(document.activeElement)?document.activeElement?.dataset.square:null;
@@ -70,6 +80,8 @@
    cell.type="button";cell.dataset.square=coord;
    cell.className="sq "+(((i>>4)+(i&7))%2?"dark":"light");
    cell.setAttribute("aria-label",coord+(i===s.duck?", Ente":p!=="."?", "+name(p===p.toUpperCase()?1:-1)+" "+labels[p.toLowerCase()]:""));
+   cell.classList.toggle("duck-your-placement",i===ownAfterReply);
+   if(i===ownAfterReply)cell.setAttribute("aria-label",cell.getAttribute("aria-label")+", dein letztes Entenfeld");
    cell.classList.toggle("duck-selected",selected===i||(phase==="duck"&&i===s.duck));
    cell.classList.toggle("duck-target",targets.has(i));
    cell.classList.toggle("duck-last",s.last?.from===i||s.last?.to===i);
@@ -115,7 +127,7 @@
     });
     commit(completed.actions,states);
    }catch(error){botError=true;render();console.error("Entenschach-Bot:",error);}
-  },220);
+  },BOT_DISPLAY_MS);
  }
  function commit(steps,states){
   const state=states[states.length-1];
@@ -158,6 +170,7 @@
   if(square&&performance.now()>=suppressTapUntil)choose(rules.index(square.dataset.square));
  });
  board.addEventListener("pointerdown",event=>{
+  suppressTapUntil=0; // Allow a real second tap right after dragging a piece.
   const from=rules.index(event.target.closest("[data-square]")?.dataset.square);
   if(!botTurn(position())&&event.button===0&&rules.moves(position(),from).length)drag={id:event.pointerId,from,x:event.clientX,y:event.clientY};
  });

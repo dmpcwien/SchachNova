@@ -26,7 +26,7 @@
   board.replaceChildren(...buttons);
  }
  let snapshot=null,selected=null,request=null,retry=0,reconnect=0,timeout=0,busy=false,seen=false;
- let duckDraft=null;
+ let duckDraft=null,duckPending=null;
  let lastTrigger=null,drag=null,suppressTap=0,awaiting=null;
  const variantSelect=$("onlineVariant"),pocketsBySide={white:$("onlinePocketsWhite"),black:$("onlinePocketsBlack")};
  const preference="schachnova.online.variant.v1",pocketPieces="PNBRQ";
@@ -154,7 +154,7 @@
  }
  function status(msg){if($("novaOnlineStatus").textContent!==msg)$("novaOnlineStatus").textContent=msg;}
  function pending(flag){
-  busy=flag;if(!flag){awaiting=null;clearTimeout(timeout);timeout=0;}
+  busy=flag;if(!flag){awaiting=null;duckPending=null;clearTimeout(timeout);timeout=0;}
   for(const id of ["novaOnlineCreate","novaOnlineJoin","novaOnlineResume"])$(id).disabled=flag;
   if(variantSelect)variantSelect.disabled=flag;
  }
@@ -192,18 +192,23 @@
   matchCard?.(snapshot.variant,net.variants[snapshot.variant]||snapshot.variant);
   const s=snapshot,last=net.moveSquares(s.moves.at(-1)),legal=(!busy&&net.state.connected)?s.legalMoves:[];
   const staged=s.variant==="duck"&&duckDraft&&duckDraft.revision===s.revision&&!busy&&net.state.connected?duckDraft:null;
+  // Keep the exact local choice visible while only the server may commit it.
+  // Never reuse an optimistic placement for a different room or revision.
+  const submitting=busy&&duckPending?.room===s.room&&duckPending.revision===s.revision?duckPending:null;
+  const duckSquare=submitting?.square??s.duckSquare;
+  const drawnBoard=submitting?.preview??staged?.preview??s.board;
   const choices=staged?new Set(staged.targets):new Set(legal.map(net.moveSquares).filter(([from])=>from===selected).map(([,to])=>to));
   const g=net.variantInfo(s.variant);
   sizeBoard(g);
   renderPockets(s,legal);
   buttons.forEach((b,j)=>{
    const i=s.role==="black"?buttons.length-j-1:j;
-   const square=format.square(i,g),f=s.duckSquare===square?"*":(staged?.preview??s.board)[i];
+   const square=format.square(i,g),f=duckSquare===square?"*":drawnBoard[i];
    const marker=f==="*",colored=f!=="."&&!marker,team=f===f.toUpperCase()?"w":"b";
    b.dataset.square=square;
    const cls="sq "+((Math.floor(i/g.width)+i%g.width)%2===0?"light":"dark")+
     ((staged?[...net.moveSquares(staged.piece)]:last).includes(square)?" lastmove":"")+
-    (selected===square?" selected":"")+(choices.has(square)?" target":"")+(staged&&choices.has(square)?" duck-target":"");
+    (selected===square?" selected":"")+(choices.has(square)?" target":"")+(staged&&choices.has(square)?" duck-target":"")+(submitting?.square===square?" duck-pending":"");
    if(b.className!==cls)b.className=cls;
    const castlingTarget=choices.has(square)&&net.variantInfo(s.variant)?.castling960&&selected&&
     f.toLowerCase()==="r"&&s.board[format.index(selected,g)]?.toLowerCase()==="k";
@@ -234,6 +239,7 @@
   $("novaOnlineSide").textContent=net.variants[s.variant]+" · Du spielst "+color(s.role)+"."+checks;
   if($("onlineShare"))$("onlineShare").hidden=s.status!=="waiting";
   if(!net.state.connected)return;
+  if(submitting){status("Ente auf "+submitting.square+" · warte auf Bestätigung");return;}
   if(s.status==="waiting")status("Warte auf deinen Mitspieler. Teile den Browser-Link oder den Einladungscode.");
   else if(staged)status("Setze die Ente auf ein markiertes Feld. Tippe auf die gezogene Figur, um abzubrechen.");
   else if(active)status(s.online[s.role==="white"?"black":"white"]===false?
@@ -250,9 +256,13 @@
    status((s.winner===s.role?"Du gewinnst":"Du verlierst")+" "+reason+".");
   }
  }
- function submitMove(uci){
-  selected=null;duckDraft=null;
-  try{net.move(uci);waitForState();}catch(e){status(e.message);}
+ function submitMove(uci,placement=null){
+  try{
+   net.move(uci);
+   duckPending=placement;
+   selected=null;duckDraft=null;
+   waitForState();
+  }catch(e){status(e.message);}
  }
  function move(uci){
   if(!snapshot?.legalMoves.includes(uci)||busy||!net.state.connected)return;
@@ -266,14 +276,16 @@
  }
  function waitForState(){
   awaiting=(snapshot?.revision??0)+1;pending(true);render();
-  timeout=setTimeout(()=>{pending(false);status("Keine Zugbestätigung. Spielstand wird neu geladen.");resume();},7000);
+  timeout=setTimeout(()=>{pending(false);render();status("Keine Zugbestätigung. Spielstand wird neu geladen.");resume();},7000);
  }
  function choose(square){
   if(performance.now()<suppressTap||busy||!snapshot||!net.state.connected)return;
   const legal=snapshot.legalMoves;
   if(duckDraft){
    if(duckDraft.revision!==snapshot.revision||square===duckDraft.to){duckDraft=null;selected=null;render();return;}
-   if(duckDraft.targets.includes(square))submitMove(duckDraft.piece+","+square);
+   if(duckDraft.targets.includes(square))submitMove(duckDraft.piece+","+square,{
+    room:snapshot.room,revision:duckDraft.revision,preview:duckDraft.preview,square
+   });
    return;
   }
   if(selected===square){selected=null;render();return;}
@@ -372,6 +384,7 @@
  $("novaOnlineCancelPromotion").onclick=closePromotion;
  // Pointer motion supplements tap-to-move; server validation is still required.
  board.addEventListener("pointerdown",e=>{
+  suppressTap=0; // A new physical pointer press is not the previous drag click.
   const square=e.target.closest("[data-square]")?.dataset.square;
   if(!duckDraft&&e.button===0&&snapshot?.legalMoves.some(m=>net.moveSquares(m)[0]===square))drag={id:e.pointerId,x:e.clientX,y:e.clientY,square};
  });
