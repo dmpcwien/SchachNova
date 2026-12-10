@@ -52,7 +52,7 @@ const variantVsBotEl=document.getElementById('variantVsBot');
 function syncVariantBotChoice(source='variant'){
  const opponent=document.getElementById('variantOpponent');
  const message=document.getElementById('variantModeAvailability');
- const unsupported=window.SchachNovaVariants?.[variantSelectEl.value]?.bot===false;
+ const unsupported=window.SchachNovaVariants?.[variantSelectEl.value]?.bot===false&&!window.SchachNovaAdvancedVariants?.supportsBot(variantSelectEl.value);
  if(source==='checkbox'&&opponent)opponent.value=variantVsBotEl.checked?'bot':'local';
  if(unsupported){
   variantVsBotEl.checked=false;

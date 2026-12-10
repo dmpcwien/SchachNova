@@ -19,7 +19,7 @@ ffish.onRuntimeInitialized = () => {
     assert.ok(board.legalMoves().split(" ").includes(move), "legal: " + move);
     assert.ok(board.push(move));
   }
-  assert.equal(Object.keys(variants).length, 17);
+  assert.equal(Object.keys(variants).length, 21);
   for (const [id, { shape: [width, height] }] of Object.entries(variants)) {
     assert.ok(available.includes(id));
     test(id, null, board => {
@@ -106,5 +106,5 @@ ffish.onRuntimeInitialized = () => {
     assert.equal(b.result(), "0-1");
     assert.throws(() => replay(b, ["a2a3"]), /Ungültiger Zug/);
   });
-  console.log("17 Varianten: Engine-Start, native Brettform, legale Züge, Reload und Undo; Spezialzüge, Spielende-API und unabhängiger Duck-Regel-Lauf geprüft.");
+  console.log(Object.keys(variants).length+" Varianten: Engine-Start, native Brettform, legale Züge, Reload und Undo; Spezialzüge, Spielende-API und unabhängiger Duck-Regel-Lauf geprüft.");
 };
