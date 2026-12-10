@@ -99,7 +99,7 @@ try:
   mobile.locator("#variantOpponent").select_option("bot")
   mobile.locator("#launchGame").evaluate("(el)=>el.click()")
   mobile.wait_for_function("()=>JSON.parse(localStorage.getItem('schachnova-adv-game-v1:horde:bot')).moves.length===2")
-  for variant in ["euroshogi","janus","grand","capahouse"]:
+  for variant in ["euroshogi","janus","grand","capahouse","extinction"]:
    launch(pc,variant,False)
    play(pc,initial_action(pc,variant))
    pc.wait_for_function("(key)=>JSON.parse(localStorage.getItem('schachnova-adv-game-v1:'+key+':bot')||'{}').moves?.length===2",arg=variant)

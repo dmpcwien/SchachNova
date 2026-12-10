@@ -22,7 +22,7 @@
   if(m?.type!=="catalog"||m.version!==1||!Array.isArray(m.variants)||!m.variants.length||m.variants.length>96)return false;
   const entries=m.variants.filter(v=>v&&typeof v.id==="string"&&/^[a-z][a-z0-9-]{0,29}$/.test(v.id)&&
    typeof v.label==="string"&&v.label.trim()&&v.label.length<=56&&format.supportsShape(v)&&
-   (v.id==='duck'?duck&&v.notation==='uci-duck'&&!v.reserves&&!v.castling960&&!v.checks&&v.kings==='atomic':format.placementId(v.id)?v.notation==='uci-placement'&&v.reserves&&!v.castling960&&!v.checks&&v.kings==='both'&&(!v.ep||v.ep==='square'):v.notation==='uci')&&
+   (v.id==='duck'?duck&&v.notation==='uci-duck'&&!v.reserves&&!v.castling960&&!v.checks&&v.kings==='atomic':format.placementId(v.id)?v.notation==='uci-placement'&&v.reserves&&!v.castling960&&!v.checks&&v.kings==='both'&&(!v.ep||v.ep==='square'):format.extinctionId(v.id)?v.notation==='uci-extinction'&&!v.reserves&&!v.castling960&&!v.checks&&v.kings==='nonroyal'&&(!v.ep||v.ep==='square')&&!!window.SchachNovaFairyRules?.extinctionEnding:v.notation==='uci')&&
    (!format.rectangularId(v.id)||(v.reserves===Boolean(format.handPieces(v.id))&&!v.castling960&&!v.checks&&v.kings==="both"&&(!v.ep||v.ep==="square")))&&["both","horde","atomic","nonroyal","fivecheck"].includes(v.kings)&&
    (v.ep===undefined||["square","berolina"].includes(v.ep))&&typeof v.reserves==="boolean"&&typeof v.castling960==="boolean"&&typeof v.checks==="boolean");
   if(!entries.some(v=>v.id==="standard")||new Set(entries.map(v=>v.id)).size!==entries.length)return false;
@@ -122,6 +122,8 @@
    cfg.kings==="atomic"&&!["waiting","playing"].includes(status)?
     whiteKings<=1&&blackKings<=1&&whiteKings+blackKings>=1:whiteKings===1&&blackKings===1);
   if(!kingsValid)return null;
+  if(format.extinctionId(variant)&&["waiting","playing"].includes(status)&&
+     Array.from("PNBRQKpnbrqk").some(type=>!out.includes(type)))return null;
   const pockets={white:{},black:{}};
   for(const letter of fields[2]||""){
    const side=letter===letter.toUpperCase()?"white":"black",piece=letter.toUpperCase();
@@ -202,6 +204,12 @@
      m.legalMoves.length<=(format.extendedHandId(variant)?768:512)&&m.legalMoves.every(s=>validPrimary(s,variant))&&typeof m.online?.white==="boolean"&&typeof m.online?.black==="boolean"){
     const state=decodePosition(m.fen,variant,m.status,m.moves.length);if(!state||state.turn!==m.turn)return;
     const cfg=descriptors[variant];
+    if(format.extinctionId(variant)){
+     const end=window.SchachNovaFairyRules.extinctionEnding(m.fen);
+     if(m.status==="variant_win"){
+      if(!end||m.reason!=="kind_extinguished"||m.winner!==(end.winner==="w"?"white":"black"))return;
+     }else if(end||m.status==="checkmate"||m.reason==="kind_extinguished")return;
+    }
     const pockets=cfg.reserves?readPockets(m.pockets,state.pockets,variant):null;
     if(cfg.reserves&&!pockets)return;
     const placement=format.placementId(variant), setup=placement&&state.setup;
@@ -258,14 +266,14 @@
   create(color,variant="standard"){
    if(!["white","black","random"].includes(color))throw Error("Ungültige Farbe.");
    if(!validVariant(variant))throw Error("Unbekannte Schachvariante.");
-   send({type:"create",variant,color,...(format.rectangularId(variant)?{boardFormat:format.capability}:{}),...(format.extendedId(variant)?{extendedBoardFormat:format.extendedCapability}:{}),...(format.extendedHandId(variant)?{extendedHandFormat:format.extendedHandCapability}:{}),...(format.placementId(variant)?{placementFormat:format.placementCapability}:{}),...(variant==='duck'?{duckFormat:duck.capability}:{})});
+   send({type:"create",variant,color,...(format.rectangularId(variant)?{boardFormat:format.capability}:{}),...(format.extendedId(variant)?{extendedBoardFormat:format.extendedCapability}:{}),...(format.extendedHandId(variant)?{extendedHandFormat:format.extendedHandCapability}:{}),...(format.placementId(variant)?{placementFormat:format.placementCapability}:{}),...(format.extinctionId(variant)?{extinctionFormat:format.extinctionCapability}:{}),...(variant==='duck'?{duckFormat:duck.capability}:{})});
   },
   join(code,variant){
    if(!validRoom(code))throw Error("Ungültiger Raumcode.");
    if(variant!==undefined&&!validVariant(variant))throw Error("Unbekannte Schachvariante.");
-   send({type:"join",room:code,boardFormat:format.capability,extendedBoardFormat:format.extendedCapability,extendedHandFormat:format.extendedHandCapability,placementFormat:format.placementCapability,...(duck?{duckFormat:duck.capability}:{}),...(variant===undefined?{}:{variant})});
+   send({type:"join",room:code,boardFormat:format.capability,extendedBoardFormat:format.extendedCapability,extendedHandFormat:format.extendedHandCapability,placementFormat:format.placementCapability,extinctionFormat:format.extinctionCapability,...(duck?{duckFormat:duck.capability}:{}),...(variant===undefined?{}:{variant})});
   },
-  resume(code,token){if(!validRoom(code)||!validToken(token))throw Error("Kein gültiger Wiedereinstieg.");send({type:"resume",room:code,token,boardFormat:format.capability,extendedBoardFormat:format.extendedCapability,extendedHandFormat:format.extendedHandCapability,placementFormat:format.placementCapability,...(duck?{duckFormat:duck.capability}:{})});},
+  resume(code,token){if(!validRoom(code)||!validToken(token))throw Error("Kein gültiger Wiedereinstieg.");send({type:"resume",room:code,token,boardFormat:format.capability,extendedBoardFormat:format.extendedCapability,extendedHandFormat:format.extendedHandCapability,placementFormat:format.placementCapability,extinctionFormat:format.extinctionCapability,...(duck?{duckFormat:duck.capability}:{})});},
   move(uci){if(!room||!validMove(uci,variant))throw Error("Ungültiger Zug.");send({type:"move",room,revision,uci});},
   cancel(){if(room)send({type:"cancel",room,revision});},
   resign(){if(room)send({type:"resign",room,revision});}

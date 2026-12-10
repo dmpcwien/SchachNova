@@ -87,6 +87,12 @@
       "Rochade", "Der König zieht bei der Rochade drei Felder in Richtung des beteiligten Turms. Der Turm landet direkt neben dem König auf der anderen Seite. Der Weg muss frei und der Königsweg sicher sein.",
       "Bauern", "Bauern ziehen und schlagen wie im klassischen Schach. Auf der letzten Reihe können sie sich auch in Erzbischof oder Kanzler umwandeln."
     ],
+    extinction: [
+      "Wer die letzte gegnerische Figur einer beliebigen Art entfernt, gewinnt. Es gibt kein Schachgebot, kein Schachmatt und keinen Schlagzwang.",
+      "Könige dürfen geschlagen werden. Rochieren über angegriffene Felder ist erlaubt; die üblichen Bedingungen zu ungezogenen Figuren und freien Feldern bleiben.",
+      "Ein Bauer kann auch zum König werden. Wer den letzten eigenen Bauern umwandelt, verliert, außer der Zug entfernt gleichzeitig die letzte gegnerische Figur einer Art.",
+      "Kann keine Seite ihren Gewinn auslösen und die ziehende Seite hat keinen legalen Zug, endet die Partie remis."
+    ],
     placement: [
       "Weiß und Schwarz setzen abwechselnd je eine Figur aus ihrem Vorrat auf ein freies Feld der eigenen Grundreihe. Die Bauern stehen schon.",
       "Die beiden eigenen Läufer müssen auf verschiedenfarbigen Feldern stehen. Nach 16 Einsätzen beginnt Weiß mit dem ersten normalen Zug.",

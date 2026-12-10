@@ -41,7 +41,7 @@ export const ONLINE_VARIANTS = Object.freeze(['standard', ...Object.keys(FAIRY),
 const choices = new Set(ONLINE_VARIANTS);
 export const supportsVariant = value => choices.has(value);
 export const validUci = (value, id) => id === 'duck' ? Boolean(duck.parseTurn(value)) : supportsVariant(id) && format.validMove(value, {
-  ...format.geometry(id), id, kings: id === 'antichess' ? 'nonroyal' : 'both', reserves: Boolean(format.handPieces(id)),
+  ...format.geometry(id), id, kings: id === 'antichess' || id === 'extinction' ? 'nonroyal' : 'both', reserves: Boolean(format.handPieces(id)),
 });
 export const colorName = value => value === 'w' || value === true ? 'white' : 'black';
 
@@ -204,6 +204,10 @@ class VariantGame {
     // Match chess.js's automatic threefold/50-move policy where the
     // specific Fairy rules permit claims (e.g. Crazyhouse has no 50-move draw).
     if (!board.isGameOver(true)) return null;
+    if (this.variant === 'extinction') {
+      const ending = shared.extinctionEnding(this.currentFen);
+      if (ending) return win('variant_win', colorName(ending.winner), 'kind_extinguished');
+    }
     const result = board.result(true);
     const layout = placementOf(this.currentFen);
     const finishRank = layout.split('/')[0];

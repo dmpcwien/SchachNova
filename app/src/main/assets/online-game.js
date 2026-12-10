@@ -251,6 +251,7 @@
     (s.turn===s.role?"Du bist am Zug.":"Dein Mitspieler ist am Zug."));
   else if(s.status==="draw")status("Remis.");
   else if(s.status==="cancelled")status("Einladung verworfen.");
+  else if(s.reason==="kind_extinguished")status(s.winner===s.role?"Du gewinnst: Dem Gegner fehlt die letzte Figur einer Art.":"Du verlierst: Dir fehlt die letzte Figur einer Art.");
   else{
    const reasons={third_check:"durch das dritte Schach",fifth_check:"durch das fünfte Schach",
     no_pieces:"ohne eigene Figuren",no_legal_moves:"ohne weiteren legalen Zug",hill_reached:"mit dem König im Zentrum",

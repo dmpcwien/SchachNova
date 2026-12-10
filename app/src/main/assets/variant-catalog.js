@@ -64,7 +64,7 @@ window.SchachNovaVariantCatalog=[
   {
     "id": "extinction",
     "name": "Extinction",
-    "description": "Start: normale Aufstellung. Ziel: alle gegnerischen Figuren mindestens einer Figurenart beseitigen (z. B. sämtliche Springer). Der König ist dabei nicht wie im Standardschach vor Schach geschützt; Schlagen kann entscheidend sein."
+    "description": "Gewinne, indem du die letzte gegnerische Figur einer Art schlägst. Kein Schachgebot und kein Schlagzwang. Bauern dürfen auch zu Königen werden. Wer den letzten eigenen Bauern umwandelt, verliert, außer der Zug entfernt zugleich die letzte gegnerische Figur einer Art."
   },
   {
     "id": "knightmate",

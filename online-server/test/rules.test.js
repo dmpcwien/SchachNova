@@ -196,3 +196,18 @@ test('Duck final capture and fowling are identical to local rules; no second pha
   assert.ok(promo.play('b7b8n,c5'));
   assert.match(promo.fen(),/^1N5k/);
 });
+
+test('Extinction room normalization resolves simultaneous pawn and rook disappearance for both colors',()=>{
+  const cases=[
+    ["rn1qkbn1/1Ppppppp/8/8/8/8/N7/RNBQKB1R w KQq - 0 1","b7a8k","white"],
+    ["rnbqkb1r/n7/8/8/8/8/1pPPPPPP/RN1QKBN1 b Qkq - 0 1","b2a1k","black"]
+  ];
+  for(const [fen,move,winner] of cases){
+    const game=createGame('extinction',{fen});
+    try{
+      assert.equal(game.outcome(),null);
+      assert.ok(game.play(move));
+      assert.deepEqual(game.outcome(),{status:'variant_win',winner,reason:'kind_extinguished'});
+    }finally{game.dispose();}
+  }
+});

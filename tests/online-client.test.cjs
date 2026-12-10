@@ -30,8 +30,8 @@ assert.throws(()=>api.move("P@e4"),/Ungültiger Zug/);
 api.disconnect();assert.throws(()=>api.move("e2e4"),/Ungültiger Zug/);
 
 ws=connect();
-api.join(room);assert.deepEqual(ws.sent.at(-1),{type:"join",room,boardFormat:"rect-v1",extendedBoardFormat:"rect-v2",extendedHandFormat:"hand-v1",placementFormat:"placement-v1"},"The invite, not an unrelated selector, identifies its variant");
-api.join(room,"chess960");assert.deepEqual(ws.sent.at(-1),{type:"join",room,variant:"chess960",boardFormat:"rect-v1",extendedBoardFormat:"rect-v2",extendedHandFormat:"hand-v1",placementFormat:"placement-v1"});
+api.join(room);assert.deepEqual(ws.sent.at(-1),{type:"join",room,boardFormat:"rect-v1",extendedBoardFormat:"rect-v2",extendedHandFormat:"hand-v1",placementFormat:"placement-v1",extinctionFormat:"extinction-v1"},"The invite, not an unrelated selector, identifies its variant");
+api.join(room,"chess960");assert.deepEqual(ws.sent.at(-1),{type:"join",room,variant:"chess960",boardFormat:"rect-v1",extendedBoardFormat:"rect-v2",extendedHandFormat:"hand-v1",placementFormat:"placement-v1",extinctionFormat:"extinction-v1"});
 api.create("black","chess960");assert.deepEqual(ws.sent.at(-1),{type:"create",variant:"chess960",color:"black"});
 assert.throws(()=>api.create("white","__proto__"),/Unbekannte Schachvariante/);
 joined(ws,"chess960");
@@ -216,3 +216,25 @@ ws.emit({...afterSetup,legalMoves:["K@a1"]});
 ws.emit({...afterSetup,moves:[...setupMoves,"K@a1"],revision:17});
 assert.equal(events.length,afterCount);
 console.log("PASS: named placement rules, setup history/hand consistency and rejected late drops.");
+
+
+global.window.SchachNovaFairyRules=require("../app/src/main/assets/fairy-rules.js");
+const extinction={...standardDescriptor,id:"extinction",label:"Extinction",notation:"uci-extinction",kings:"nonroyal"};
+ws=connect();
+ws.emit({type:"catalog",version:1,variants:[standardDescriptor,extinction]});
+assert.equal(api.validVariant("extinction"),true);
+api.create("white","extinction");
+assert.equal(ws.sent.at(-1).extinctionFormat,"extinction-v1");
+assert.equal(api.validMove("b7a8k","extinction"),true);
+joined(ws,"extinction");
+const double="K~n1qkbn1/2pppppp/8/8/8/8/N7/RNBQKB1R b KQ - 0 1";
+const ext={...state,variant:"extinction",fen:double,revision:1,turn:"black",moves:["b7a8k"],legalMoves:[]};
+assert.equal(api.decodeFen(double,"extinction"),null,"active position cannot lack a species");
+const last=events.length;
+ws.emit(ext);
+ws.emit({...ext,status:"variant_win",reason:"kind_extinguished",winner:"black"});
+ws.emit({...ext,status:"checkmate",reason:"checkmate",winner:"white"});
+assert.equal(events.length,last,"reject missing species in active play, wrong dual-capture winner and false checkmate");
+ws.emit({...ext,status:"variant_win",reason:"kind_extinguished",winner:"white"});
+assert.equal(events.at(-1).winner,"white");
+assert.equal(events.at(-1).board.filter(x=>x==="K").length,2,"King promotion remains distinct and visible");

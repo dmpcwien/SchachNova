@@ -13,7 +13,7 @@
   // Local rule coverage is broader than product support for a game mode.
   const onlineReady = new Set([
     "standard", "chess960", "kingofthehill", "threecheck", "atomic", "crazyhouse",
-    "horde", "racingkings", "hoppelpoppel", "torpedo", "berolina", "nocastling", "antichess", "fivecheck", "losalamos", "capablanca", "janus", "grand", "capahouse", "placement"
+    "horde", "racingkings", "hoppelpoppel", "torpedo", "berolina", "nocastling", "antichess", "fivecheck", "losalamos", "capablanca", "janus", "grand", "capahouse", "placement", "extinction"
   ]);
   const installedBot = new Set(["standard", "kingofthehill", "threecheck", "fivecheck", "antichess", "atomic", "torpedo"]);
   const variant = (engine, label, width = 8, height = width, options = {}) => ({
@@ -81,7 +81,7 @@
   const ONLINE_VARIANT_REGISTRY = Object.freeze(Object.assign(Object.create(null), Object.fromEntries(
     Object.entries(registry).filter(([, descriptor]) => descriptor.online).map(([id, descriptor]) => [id, Object.freeze({
       ...descriptor, symbols: id === "capablanca" || id === "capahouse" || id === "grand" ? "PNBRQKAC" : id === "janus" ? "PNBRQKJ" : id === "losalamos" ? "PNRQK" : "PNBRQK", kings: id === "horde" ? "black-only" : id === "atomic" ? "atomic" :
-        id === "antichess" ? "nonroyal" : id === "fivecheck" ? "fivecheck" : "both",
+        id === "antichess" || id === "extinction" ? "nonroyal" : id === "fivecheck" ? "fivecheck" : "both",
       checks: id === "threecheck" || id === "fivecheck"
     })])
   )));
@@ -164,6 +164,26 @@
       rights.toUpperCase() + rights + " - 0 1";
   }
 
+  // Published Extinction precedence: after a last-pawn promotion that
+  // removes the opponent's last piece of a type as well, the mover wins.
+  function extinctionEnding(fen) {
+    if(typeof fen!=="string"||fen.length>180)return null;
+    const [wire,turn]=fen.split(" ");
+    // ffish.fen(true) marks promoted figures with a tilde; it has no species.
+    if(!/^(?:[PNBRQKpnbrqk]~?|[1-8/])+$/.test(wire)||!["w","b"].includes(turn))return null;
+    const layout=wire.replace(/~/g,"");
+    const ranks=layout.split("/");
+    if(ranks.length!==8||ranks.some(rank=>[...rank].reduce((size,c)=>size+(Number(c)||1),0)!==8))return null;
+    const missing=(pieces)=>[...pieces].filter(p=>!layout.includes(p)).map(p=>p.toUpperCase());
+    const white=missing("PNBRQK"),black=missing("pnbrqk");
+    if(!white.length&&!black.length)return null;
+    const opponent=turn,mover=turn==="w"?"b":"w";
+    const opponentMissing=opponent==="w"?white:black;
+    const ownMissing=mover==="w"?white:black;
+    const winner=opponentMissing.length?mover:opponent;
+    return Object.freeze({winner,result:winner==="w"?"1-0":"0-1",missing:opponentMissing.length?opponentMissing:ownMissing});
+  }
+
   function create(engine, variantId, { fen, index, chess960 } = {}) {
     const id = resolve(variantId);
     if (!id || !engine || typeof engine.Board !== "function") throw Error("Unsupported variant");
@@ -200,7 +220,8 @@
       status(claimDraw = false) {
         open();
         const over = board.isGameOver(Boolean(claimDraw));
-        return { over, result: over ? board.result(Boolean(claimDraw)) : "*", check: board.isCheck() };
+        const corrected=over&&id==="extinction"?extinctionEnding(position()):null;
+        return { over, result: over ? corrected?.result??board.result(Boolean(claimDraw)) : "*", check: board.isCheck() };
       },
       san(move) {
         return available().has(move) ? board.sanMove(move) : null;
@@ -220,5 +241,5 @@
     });
   }
 
-  return Object.freeze({ registry, ONLINE_VARIANT_REGISTRY, unavailable, resolve, chess960Fen, parseFen, moveInfo, create });
+  return Object.freeze({ registry, ONLINE_VARIANT_REGISTRY, unavailable, resolve, chess960Fen, parseFen, moveInfo, extinctionEnding, create });
 });

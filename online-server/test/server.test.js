@@ -252,12 +252,12 @@ test('stored variant is authoritative for each invitation, including old standar
   const rooms = await Promise.all(ONLINE_VARIANTS.map(async variant => {
     const white = await connect();
     const black = await connect();
-    white.send({ type: 'create', variant, color: 'white', boardFormat: 'rect-v1', extendedBoardFormat: 'rect-v2', extendedHandFormat:'hand-v1', duckFormat:'duck-v1', placementFormat:'placement-v1', fen: 'not accepted from clients' });
+    white.send({ type: 'create', variant, color: 'white', boardFormat: 'rect-v1', extendedBoardFormat: 'rect-v2', extendedHandFormat:'hand-v1', duckFormat:'duck-v1', placementFormat:'placement-v1', extinctionFormat:'extinction-v1', fen: 'not accepted from clients' });
     const joined = await white.get('joined');
     assert.equal(joined.variant, variant);
     black.send({ type: 'join', room: joined.room, variant: variant === 'standard' ? 'atomic' : 'standard' });
     assert.equal((await black.get('rejected')).code, 'variant_mismatch');
-    black.send({ type: 'join', room: joined.room, boardFormat: 'rect-v1', extendedBoardFormat: 'rect-v2', extendedHandFormat:'hand-v1', duckFormat:'duck-v1', placementFormat:'placement-v1' });
+    black.send({ type: 'join', room: joined.room, boardFormat: 'rect-v1', extendedBoardFormat: 'rect-v2', extendedHandFormat:'hand-v1', duckFormat:'duck-v1', placementFormat:'placement-v1', extinctionFormat:'extinction-v1' });
     const joinedB = await black.get('joined');
     assert.equal(joinedB.variant, variant);
     const [whiteState, blackState] = await Promise.all([
@@ -365,7 +365,7 @@ test('server reports only authoritative room modes; legacy clients ignore extra 
   assert.equal(catalog.version, 1);
   assert.deepEqual(catalog.variants.map(item => item.id), ONLINE_VARIANTS);
   assert.ok(catalog.variants.every(item => item.width >= 6 && item.height >= 6 &&
-    (item.notation === 'uci' || item.id === 'duck' && item.notation === 'uci-duck' || item.id === 'placement' && item.notation === 'uci-placement') && ['PNBRQK','PNBRQKAC','PNBRQKJ','PNRQK'].includes(item.symbols)));
+    (item.notation === 'uci' || item.id === 'duck' && item.notation === 'uci-duck' || item.id === 'placement' && item.notation === 'uci-placement' || item.id === 'extinction' && item.notation === 'uci-extinction') && ['PNBRQK','PNBRQKAC','PNBRQKJ','PNRQK'].includes(item.symbols)));
   assert.equal(catalog.variants.find(item => item.id === 'crazyhouse').reserves, true);
   a.send({type:'create',color:'white'});
   assert.equal((await a.get('joined')).variant, 'standard');
@@ -544,4 +544,38 @@ test('placement-only wire negotiation blocks old clients and preserves setup thr
   const resumed=await old.get('state',s=>s.revision===1);
   assert.equal(resumed.fen,mid.fen);
   assert.deepEqual(resumed.moves,['K@e1']);
+});
+
+test('Extinction is gated from older clients and the last queen decides the room',async t=>{
+  const {connect}=await fixture(t);
+  const a=await connect(), b=await connect(), old=await connect();
+  const caps={extinctionFormat:'extinction-v1'};
+  const cat=await old.get('catalog');
+  assert.equal(cat.variants.find(v=>v.id==='extinction').notation,'uci-extinction');
+  old.send({type:'create',variant:'extinction',color:'white'});
+  assert.equal((await old.get('rejected')).code,'client_update_required');
+  a.send({type:'create',variant:'extinction',color:'white',...caps});
+  const {room,token}=await a.get('joined');
+  old.send({type:'join',room});
+  assert.equal((await old.get('rejected')).code,'client_update_required');
+  b.send({type:'join',room,...caps});
+  await b.get('joined');
+  for(const [revision,uci] of ['e2e4','d7d5','e4d5','d8d5','b1c3','a7a6','c3d5'].entries()){
+    const current=revision%2?b:a, other=revision%2?a:b;
+    current.send({type:'move',room,revision,uci});
+    const snapshot=await other.get('state',s=>s.revision===revision+1);
+    if(revision<6)assert.equal(snapshot.status,'playing');
+    else{
+      assert.equal(snapshot.status,'variant_win');
+      assert.equal(snapshot.reason,'kind_extinguished');
+      assert.equal(snapshot.winner,'white');
+      assert.equal(snapshot.fen.split(' ')[0].includes('q'),false);
+      assert.equal(snapshot.fen.split(' ')[0].includes('k'),true,"no royal-kings shortcut");
+    }
+  }
+  await a.close();
+  old.send({type:'resume',room,token});
+  assert.equal((await old.get('rejected')).code,'client_update_required');
+  old.send({type:'resume',room,token,...caps});
+  assert.equal((await old.get('joined')).revision,7);
 });

@@ -304,7 +304,8 @@
     const { rows, pocket, turn } = parseFen(board.fen(true));
     const [width, height] = metaOf(id).shape;
     const ended = board.isGameOver(claimed);
-    const result = ended ? board.result(claimed) : "*";
+    const extinction = ended && id==="extinction" ? root.SchachNovaFairyRules?.extinctionEnding(board.fen(true)) : null;
+    const result = ended ? extinction?.result??board.result(claimed) : "*";
     const label = labels()[id] || id;
     const checked = choices(board.checkedPieces());
     const last = moved.length ? moveInfo(moved[moved.length - 1]) : {};
@@ -312,7 +313,7 @@
     const status = ended ? ({ "1/2-1/2": "Remis", "1-0": "Weiß gewinnt", "0-1": "Schwarz gewinnt" })[result] || "Partie beendet" :
       playerName(turn) + " am Zug" + (board.isCheck() ? " · Schach" : "");
     const botNotice=isBotTurn()?"Computer ("+playerName(botSide)+") überlegt …":"Du bist am Zug ("+playerName(turn)+")."+(board.isCheck()?" Schach!":"");
-    const fullStatus=ended ? status : (botError || (bot?botNotice:status)) + " · " + width + " × " + height +
+    const fullStatus=ended ? status+(extinction?" · Letzte Figur einer Art fehlt":"") : (botError || (bot?botNotice:status)) + " · " + width + " × " + height +
       (bot?" · Gegen Computer":" · Lokal ohne Uhr");
     get("nvBotRetry").hidden=!botError||ended;
     if (get("nvStatus").textContent !== fullStatus) get("nvStatus").textContent = fullStatus;

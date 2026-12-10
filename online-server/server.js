@@ -150,6 +150,7 @@ export function makeServer({
     function canUse(variant) {
       if (variant === 'duck') return msg.duckFormat === duck.capability;
       if (format.placementId(variant)) return msg.placementFormat === format.placementCapability;
+      if (format.extinctionId(variant)) return msg.extinctionFormat === format.extinctionCapability;
       if (format.extendedHandId(variant)) {
         return msg.boardFormat === format.capability && msg.extendedHandFormat === format.extendedHandCapability;
       }

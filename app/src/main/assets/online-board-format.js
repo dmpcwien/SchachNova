@@ -19,6 +19,7 @@
  const handPieces=(id,advertised=false)=>id==="placement"?"NBRQK":id==="capahouse"?"PNBRQAC":id==="crazyhouse"||(advertised&&!rectangularId(id))?"PNBRQ":"";
  const extendedHandId=id=>id==="capahouse";
  const placementId=id=>id==="placement";
+ const extinctionId=id=>id==="extinction";
  const coord=/^[a-l](?:[1-9]|1[0-2])$/;
  function index(square,g){
   if(typeof square!=="string"||!coord.test(square))return -1;
@@ -39,7 +40,7 @@
   if(from.endsWith("@"))return cfg.reserves===true&&handPieces(cfg.id,cfg.reserves).includes(from[0])&&(!placementId(cfg.id)||/^[a-h][18]$/.test(to));
   return index(from,cfg)>=0&&(!extra||(geometry(cfg.id).promotions+(cfg.kings==="nonroyal"?"k":"")).includes(extra));
  }
- const api=Object.freeze({geometry,rectangularId,extendedId,extendedHandId,placementId,handPieces,supportsShape,index,square,splitMove,validMove,capability:"rect-v1",extendedCapability:"rect-v2",extendedHandCapability:"hand-v1",placementCapability:"placement-v1"});
+ const api=Object.freeze({geometry,rectangularId,extendedId,extendedHandId,placementId,extinctionId,handPieces,supportsShape,index,square,splitMove,validMove,capability:"rect-v1",extendedCapability:"rect-v2",extendedHandCapability:"hand-v1",placementCapability:"placement-v1",extinctionCapability:"extinction-v1"});
  if(typeof module!=="undefined"&&module.exports)module.exports=api;
  else root.SchachNovaOnlineBoardFormat=api;
 })(typeof window==="undefined"?globalThis:window);
