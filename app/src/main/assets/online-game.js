@@ -83,6 +83,24 @@
   const code=net.inviteRoom(window.location?.hash||"");
   if(code) $("novaOnlineJoinCode").value=code;
  }
+ // A same-page /play#NEWCODE link changes the fragment without reloading
+ // scripts. Never erase or leave a pending/active match on its behalf.
+ if(document.documentElement?.dataset.schachnovaBrowser==="true")window.addEventListener("hashchange",()=>{
+  if(screen.hidden)return;
+  const code=net.inviteRoom(window.location?.hash||"");
+  if(!code||code===snapshot?.room)return;
+  const input=$("novaOnlineJoinCode");
+  if(!input)return;
+  input.value=code;
+  if(busy)return;
+  if(snapshot&&["playing","waiting"].includes(snapshot.status)){
+   status("Neue Einladung erkannt. Beende die laufende Partie, bevor du beitrittst.");
+   return;
+  }
+  if(snapshot)defaultLeave();
+  status("Einladung bereit. Tritt mit dem Code bei.");
+  input.focus({preventScroll:true});
+ });
  function fillInvite(room){
   const link=$("onlineLink"),url=net.inviteUrl(room);
   if(link&&url)link.value=url;

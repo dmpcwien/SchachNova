@@ -107,7 +107,11 @@ try:
    expect(phone.locator('#novaOnlineStatus')).to_contain_text('Warte auf deinen Mitspieler')
    other_code = phone.locator('#novaOnlineCode').input_value()
    assert other_code != code
+   # Same-document navigation: the old finished room must yield to the new
+   # link without a manual reload, and the new match must not auto-join.
    desktop.goto(base + '/play#' + other_code)
+   expect(desktop.locator('#novaOnlineJoinCode')).to_have_value(other_code)
+   expect(desktop.locator('#novaOnlineJoin')).to_be_visible()
    desktop.locator('#novaOnlineJoin').click()
    expect(desktop.locator('#novaOnlineSide')).to_contain_text('Berolina')
    play(phone,'c2','e4')
