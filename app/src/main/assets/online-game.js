@@ -23,13 +23,17 @@
   board.setAttribute("aria-label","Online-Schachbrett · "+shape);
   buttons=Array.from({length:g.width*g.height},()=>{
    const b=document.createElement("button");b.type="button";b.className="sq";
-   b.addEventListener("click",()=>choose(b.dataset.square));return b;
+   b.addEventListener("click",event=>{
+    // Keyboard and assistive actions may produce clicks without a pointer.
+    if(event.detail!==0&&performance.now()<suppressClickUntil)return;
+    choose(b.dataset.square);
+   });return b;
   });
   board.replaceChildren(...buttons);
  }
  let snapshot=null,selected=null,request=null,retry=0,reconnect=0,timeout=0,busy=false,seen=false;
  let duckDraft=null,duckPending=null;
- let lastTrigger=null,drag=null,suppressTap=0,awaiting=null;
+ let lastTrigger=null,pointer=null,suppressClickUntil=0,awaiting=null;
  const variantSelect=$("onlineVariant"),pocketsBySide={white:$("onlinePocketsWhite"),black:$("onlinePocketsBlack")};
  const preference="schachnova.online.variant.v1",pocketPieces="PNBRQACK";
  const ruleCard=window.SchachNovaOnlineRulesCard;
@@ -293,7 +297,7 @@
   timeout=setTimeout(()=>{pending(false);render();status("Keine Zugbestätigung. Spielstand wird neu geladen.");resume();},7000);
  }
  function choose(square){
-  if(performance.now()<suppressTap||busy||!snapshot||!net.state.connected)return;
+  if(busy||!snapshot||!net.state.connected)return;
   const legal=snapshot.legalMoves;
   if(duckDraft){
    if(duckDraft.revision!==snapshot.revision||square===duckDraft.to){window.SchachNovaMoveAnimator?.cancel(board);duckDraft=null;selected=null;render();return;}
@@ -414,19 +418,34 @@
   defaultLeave();
  };
  $("novaOnlineCancelPromotion").onclick=closePromotion;
- // Pointer motion supplements tap-to-move; server validation is still required.
+ // Handle touch/pen on release, even when WebView suppresses its synthetic click.
+ // Mouse uses clicks for taps; drags use the physical drop target.
  board.addEventListener("pointerdown",e=>{
-  suppressTap=0; // A new physical pointer press is not the previous drag click.
-  const square=e.target.closest("[data-square]")?.dataset.square;
-  if(!duckDraft&&e.button===0&&snapshot?.legalMoves.some(m=>net.moveSquares(m)[0]===square))drag={id:e.pointerId,x:e.clientX,y:e.clientY,square};
+  if(e.isPrimary===false||e.button!==0)return;
+  suppressClickUntil=0;
+  pointer=null;
+  const cell=e.target.closest("[data-square]");
+  if(!board.contains(cell)||busy||!snapshot||!net.state.connected)return;
+  const square=cell.dataset.square;
+  pointer={id:e.pointerId,x:e.clientX,y:e.clientY,square,revision:snapshot.revision,
+   room:snapshot.room,direct:e.pointerType==="touch"||e.pointerType==="pen"};
  });
- board.addEventListener("pointercancel",()=>{drag=null;});
+ board.addEventListener("pointercancel",e=>{if(pointer?.id===e.pointerId)pointer=null;});
  board.addEventListener("pointerup",e=>{
-  if(!drag||drag.id!==e.pointerId)return;
-  const from=drag;drag=null;
-  const to=document.elementFromPoint(e.clientX,e.clientY)?.closest("[data-square]");
-  if(board.contains(to)&&to.dataset.square!==from.square&&Math.hypot(e.clientX-from.x,e.clientY-from.y)>12){
-   selected=from.square;choose(to.dataset.square);suppressTap=performance.now()+350;
+  if(!pointer||pointer.id!==e.pointerId)return;
+  const from=pointer;pointer=null;
+  if(!snapshot||busy||snapshot.room!==from.room||snapshot.revision!==from.revision)return;
+  const cell=document.elementFromPoint(e.clientX,e.clientY)?.closest("[data-square]");
+  if(!board.contains(cell))return;
+  const to=cell.dataset.square,distance=Math.hypot(e.clientX-from.x,e.clientY-from.y);
+  if(to!==from.square&&distance>12&&!duckDraft
+      &&snapshot.legalMoves.some(m=>net.moveSquares(m)[0]===from.square)){
+   selected=from.square;
+   suppressClickUntil=performance.now()+500;
+   choose(to);
+  }else if(from.direct&&to===from.square&&distance<=18){
+   suppressClickUntil=performance.now()+500;
+   choose(to);
   }
  });
  document.addEventListener("click",e=>{
